@@ -16,3 +16,7 @@ psycopg[binary]==3.3.6
 pytest==9.2.0
 pytest-asyncio==1.4.1
 httpx==0.28.1
+
+# Multi-Agent Orchestration — Phase 4
+langgraph==1.2.19
+langchain-core==1.7.3

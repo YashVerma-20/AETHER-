@@ -45,9 +45,12 @@ only when there is evidence.
                                                         research tables in aether_db. All 6 unit and
                                                         integration tests passing. Zero paid services.
 
-  4                 Baseline          NOT STARTED       
-                    Multi-Agent                         
-                    System                              
+  4                 Baseline          COMPLETED         Group A fixed 4-agent LangGraph pipeline
+                    Multi-Agent                         (Researcher->Analyst->Writer->Reviewer)
+                    System                              implemented in backend/agents/. FastAPI execution
+                                                        endpoint POST /api/tasks/execute live with
+                                                        PostgreSQL persistence. 17 automated tests passing.
+                                                        Live Ollama qwen2.5:7b runs verified on CPU.
 
   5                 Evaluation and    NOT STARTED       
                     Metrics Engine                      

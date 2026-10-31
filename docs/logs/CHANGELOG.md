@@ -74,14 +74,24 @@ work-session history belongs in `ANTIGRAVITY_MASTER_LOG.md`.
       - Documented held-out data leakage prevention protocols in `docs/10_DATABASE_SCHEMA.md`.
       - Corrected unsupported "zero memory risk" claims in documentation, framing RAM constraints accurately around active monitoring.
       - Expanded test suite to 7 automated tests (7/7 passing).
+  -   Completed Phase 4 Baseline Multi-Agent System (Group A):
+      - Installed and pinned `langgraph==1.2.19` and `langchain-core==1.7.3` in `requirements.txt`.
+      - Built four specialized agent modules (`Researcher`, `Analyst`, `Writer`, `Reviewer`) with dedicated system prompts and structured Pydantic schemas in `backend/agents/`.
+      - Implemented LangGraph StateGraph pipeline enforcing deterministic sequential flow: `START -> Researcher -> Analyst -> Writer -> Reviewer -> END`.
+      - Built robust JSON parsing and error-handling utilities (`safe_json_parse`) gracefully handling raw Markdown or malformed syntax without terminating the pipeline.
+      - Integrated pipeline with FastAPI backend at `POST /api/tasks/execute`, returning full trace summaries, measured timings, and tokens.
+      - Mapped complete database persistence to PostgreSQL under Group A (`Task`, `ExperimentalRun`, `AgentExecutionRecord`s, `PerformanceMeasurement`, `TeamSelectionDecision`, `DecisionExplanation`).
+      - Created comprehensive test suite in `backend/tests/test_baseline_pipeline.py` (17 tests covering graph order, error handling, timeouts, API validation, DB persistence, and regression checks; all 17 passing).
+      - Conducted real live local Ollama integration runs against `qwen2.5:7b` on CPU, capturing actual wall-clock latencies (89.32s and 136.81s) and token telemetry.
+      - Documented complete architecture and findings in `docs/11_PHASE_4_BASELINE_REPORT.md`.
 
 ### Status
 
--   Phase 1 (Research & Specification), Phase 2 (Environment & Local LLM), and Phase 3 (Backend Foundation & Database) COMPLETED AND VERIFIED.
+-   Phase 1 (Research & Specification), Phase 2 (Environment & Local LLM), Phase 3 (Backend Foundation & Database), and Phase 4 (Baseline Multi-Agent System) COMPLETED AND VERIFIED.
 -   Dedicated local PostgreSQL 17 cluster active on port 5433 with conservative 64MB shared buffers.
 -   `qwen2.5:7b` confirmed as verified local working model.
 -   Zero commercial API costs incurred (₹0 budget preserved).
--   Phase 4 (Agent Implementation & LangGraph Orchestration) pending explicit authorization.
+-   Phase 5 (Evaluation and Metrics Engine) pending explicit authorization.
 
 
 

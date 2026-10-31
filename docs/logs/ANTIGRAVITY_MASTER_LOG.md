@@ -835,3 +835,112 @@ Phase 4 (Baseline Multi-Agent System): NOT STARTED.
 
 
 
+
+#### Git reference
+
+Commit: `38f889c` (rewritten and synchronized to origin/main).
+
+---
+
+### Session: AETHER-20261031-009
+
+-   Date: 2026-10-31
+-   Start/end time (timezone): 22:39 / 22:56 (Asia/Kolkata, UTC+05:30)
+-   Active phase: Phase 4 (Baseline Multi-Agent System)
+-   Task/request: Implement Group A baseline multi-agent workflow (Researcher -> Analyst -> Writer -> Reviewer) using LangGraph, local Ollama runtime (qwen2.5:7b), FastAPI integration, PostgreSQL persistence, and comprehensive testing.
+-   Approval/scope reference: User prompt authorized Phase 4 implementation.
+
+#### Objective
+
+Implement the complete Group A baseline multi-agent system:
+1. Define 4 specialized agents (Researcher, Analyst, Writer, Reviewer) with explicit prompts and Pydantic schemas.
+2. Build a deterministic LangGraph StateGraph pipeline enforcing strict linear execution.
+3. Expose execution endpoint POST /api/tasks/execute with timing and token measurement.
+4. Persist run records, agent traces, measurements, decisions, and explanations to PostgreSQL.
+5. Provide automated unit/integration tests with deterministic mocks.
+6. Execute live local integration runs against qwen2.5:7b via Ollama.
+
+#### Repository inspection
+
+-   Git checkpoint confirmed at 38f889c on main.
+-   PostgreSQL cluster on port 5433 confirmed healthy.
+-   Ollama service v0.40.13 verified with model qwen2.5:7b.
+-   Existing Phase 3 tests passed (7/7).
+
+#### Work performed
+
+1.  Dependencies: Installed and pinned langgraph==1.2.19 and langchain-core==1.7.3 in requirements.txt.
+2.  Ollama Client: Implemented backend/agents/ollama_client.py executing HTTP requests to Ollama with frozen settings (temperature=0.2, context_window=4096, format=json).
+3.  Specialized Agent Prompts: Implemented backend/agents/prompts.py defining isolated instructions for Researcher, Analyst, Writer, and Reviewer.
+4.  State & Output Schemas: Created backend/agents/schemas.py with typed schemas (ResearcherOutput, AnalystOutput, WriterOutput, ReviewerOutput, AgentNodeTrace, and PipelineState).
+5.  LangGraph Pipeline: Created backend/agents/pipeline.py implementing BaselineWorkflow using LangGraph StateGraph. Implemented safe_json_parse to handle raw Markdown blocks and malformed syntax without terminating the pipeline.
+6.  FastAPI Integration: Implemented backend/routes/tasks.py defining POST /api/tasks/execute with complete validation, timing capture, and PostgreSQL persistence across all 8 relational tables. Registered routes in backend/main.py.
+7.  Automated Testing: Authored backend/tests/test_baseline_pipeline.py with 10 comprehensive tests. Combined suite total: 17 tests. All 17 tests passed in 1.35s.
+8.  Live Ollama Integration Verification:
+    -   Executed standalone multi-agent pipeline run against qwen2.5:7b: total wall-clock latency 136.81s; token count: 1,938 tokens.
+    -   Executed end-to-end API run via POST /api/tasks/execute with database persistence: total latency 89.32s; token count: 1,716 tokens; run persisted to PostgreSQL (e462bc15-9438-4fbd-9bc3-9949b490f475).
+    -   Reviewer agent critically inspected the Writer's output and correctly outputted passed: false due to constraint violations (two-sentence limit exceeded), confirming genuine unassumed evaluation.
+9.  Documentation: Authored docs/11_PHASE_4_BASELINE_REPORT.md and updated PHASE_PROGRESS.md and CHANGELOG.md.
+
+#### Files changed
+
+-   Created:
+    -   backend/agents/__init__.py
+    -   backend/agents/ollama_client.py
+    -   backend/agents/prompts.py
+    -   backend/agents/schemas.py
+    -   backend/agents/pipeline.py
+    -   backend/routes/tasks.py
+    -   backend/tests/test_baseline_pipeline.py
+    -   docs/11_PHASE_4_BASELINE_REPORT.md
+-   Modified:
+    -   requirements.txt
+    -   backend/schemas.py
+    -   backend/main.py
+    -   docs/logs/CHANGELOG.md
+    -   docs/logs/PHASE_PROGRESS.md
+    -   docs/logs/ANTIGRAVITY_MASTER_LOG.md
+-   Deleted: None
+
+#### Commands executed
+
+-   pip install langgraph langchain-core -> Installed orchestration packages.
+-   pytest backend/tests -v -> Executed 17 automated tests (17 passed).
+-   Python live scripts -> Executed live pipeline and API runs against Ollama qwen2.5:7b.
+
+#### Verification
+
+----------------------------------------------------------------------------------
+Check             Command/method    Status                       Evidence
+----------------- ----------------- ---------------------------- -----------------
+Graph Topology    pytest            PASSED                       test_graph_construction_and_fixed_order (order 1->2->3->4)
+Agent Schemas     pytest            PASSED                       test_structured_output_safe_parsing_valid_and_fallback
+Malformed JSON    pytest            PASSED                       test_workflow_malformed_output_graceful_handling
+Node Timeout      pytest            PASSED                       test_workflow_node_timeout_handling
+API Validation    pytest            PASSED                       test_api_request_validation (422 on invalid prompt/complexity)
+API Execution     pytest            PASSED                       test_api_execute_task_endpoint_success
+DB Persistence    pytest & SQL      PASSED                       test_api_database_persistence_integrity (verified all 8 tables)
+Phase 3 Regression pytest           PASSED                       test_phase3_health_endpoints_regression
+Live Ollama Run   python / httpx    PASSED                       136.81s standalone run; 89.32s API run; Reviewer caught constraint flaw
+RAM Envelope      WMI / CIM         PASSED                       ~1.76 GB free physical RAM measured after multi-agent inference
+Zero Cost Policy  audit             PASSED                       100% local CPU inference via Ollama; zero expenditure
+----------------------------------------------------------------------------------
+
+#### Issues and risks
+
+Multi-agent sequential latency on CPU averages 89–137 seconds per task across 4 agent invocations. This empirical latency matches expectations from Phase 2 feasibility audits and underlines the motivation for Phase 6 adaptive pruning (removing unnecessary agents for simple tasks).
+
+#### Decisions
+
+- Used deterministic linear LangGraph graph (START -> Researcher -> Analyst -> Writer -> Reviewer -> END).
+- Implemented safe_json_parse fallback to ensure non-crashing execution if LLM generates malformed JSON.
+- Maintained strict physical separation of telemetry tokens and high-resolution timing.
+
+#### Remaining work
+
+Phase 4 complete and verified. Stop and await user authorization before starting Phase 5 (Evaluation and Metrics Engine).
+
+#### Phase status
+
+Phase 4 (Baseline Multi-Agent System): COMPLETED AND VERIFIED.
+Phase 5 (Evaluation and Metrics Engine): NOT STARTED.

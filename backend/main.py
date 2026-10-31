@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.config import get_settings
 from backend.routes.health import router as health_router
+from backend.routes.tasks import router as tasks_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,5 +46,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register foundational health routes
+# Register routes
 app.include_router(health_router)
+app.include_router(tasks_router)
