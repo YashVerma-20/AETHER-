@@ -98,3 +98,52 @@ work-session history belongs in `ANTIGRAVITY_MASTER_LOG.md`.
 
 
 
+
+  -   Completed Phase 5 Planning and Specification (Evaluation and Metrics Engine):
+      - Created comprehensive technical specification in `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md` defining engine architecture, LLM-as-a-judge bias mitigations, human double-blind protocol, data leakage prevention, proposed `task_evaluation_aggregates` schema, API contracts, and implementation dependency breakdown (Tasks 5.1–5.7).
+      - Created formal metric dictionary in `docs/13_PHASE_5_METRIC_DICTIONARY.md` formalizing all 12 metrics across Categories A–F (Success, Quality, Efficiency, Teaming, Robustness, Actionability).
+      - Created evaluation rubric in `docs/14_PHASE_5_EVALUATION_RUBRIC.md` specifying explicit scoring anchors (0.00, 0.25, 0.50, 0.75, 1.00), objective vs. subjective measurement matrix, deterministic constraint validator rules, and Krippendorff's alpha (>= 0.70) inter-rater reliability protocol.
+      - Confirmed Phase 5 code implementation remains pending explicit authorization.
+
+  -   Revised Phase 5 Planning and Specification following independent review:
+      - Separated task success into component metrics: pipeline completion ($R_{\text{pipeline}}$), deterministic constraint compliance ($C_{\text{rules}}$), subjective quality ($Q_{\text{out}}$), and operational task success ($S_{\text{task}}$), marking 0.85 and 0.70 thresholds as provisional pending calibration validation.
+      - Corrected human validation sampling calculation to 108 runs (20% of 540 total planned executions across Groups A, B, and C) with full stratification across 4 domains, 3 complexity levels, and 3 groups.
+      - Separated dual-objective Pareto dominance ($\min T_{\text{wall}}, \max Q_{\text{out}}$) from baseline-normalized efficiency scoring ($J_{\text{eff}} = Q / \hat{T}$).
+      - Partitioned Reviewer collaboration actionability into immediately active components (defect detection, citation validity) and deferred components (post-revision defect resolution deferred to Phase 6 cyclic workflow).
+      - Completed database compatibility audit reconciling proposed metrics directly against existing SQLAlchemy models in `backend/models.py`.
+      - Strengthened LLM evaluator bias mitigations: field-isolated target content evaluation, length-neutral prompt, temperature 0.0, seed 42, and formal Krippendorff alpha ($\ge 0.70$) project acceptance threshold.
+      - Fully revised `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`, `docs/13_PHASE_5_METRIC_DICTIONARY.md`, and `docs/14_PHASE_5_EVALUATION_RUBRIC.md`.
+
+  -   Completed Phase 5 Final Methodological Corrections:
+      - Formulated distinct agreement calculations: ordinal Krippendorff's alpha ($\alpha_{\text{ord}} \ge 0.70$) for human inter-rater reliability, and weighted Cohen's kappa ($\kappa_w \ge 0.65$), Spearman's $\rho$, and MAE ($\le 0.125$) for LLM-versus-human agreement.
+      - Expanded Pareto dominance to tri-objective space: simultaneously optimizing Quality ($\uparrow$), Latency ($\downarrow$), and Token Consumption ($\downarrow$) at the task-level experimental unit.
+      - Formulated calibration freezing protocol for normalized efficiency ($J_{\text{eff}}$), anchoring task-specific reference latencies ($T_{\text{ref}}$) to Group A calibration data to prevent held-out data leakage.
+      - Disambiguated Unique-Agent Utilization Ratio ($U_{\text{agents}} = |T_{\text{unique}}| / 4.0$) from Total Agent Invocation Count ($K_{\text{total}}$).
+      - Defined Reviewer defect detection precision ($P_{\text{reviewer}}$) and recall ($R_{\text{reviewer}}$) with ground-truth reference standards, classifying the boolean issue-presence flag as diagnostic telemetry only.
+      - Completed database reconciliation: resolved immediate storage of $Q_{\text{relevance}}$ in existing JSONB payload and planned dedicated column migration for Task 5.4.
+
+  -   Completed Phase 5 Final Acceptance Audit (Documentation Only):
+      - Disambiguated human consensus into adjudicated discrete ordinal consensus (for linear-weighted Cohen's kappa) and continuous average consensus (for Spearman's rho and MAE).
+      - Replaced zero-denominator defaults for defect precision and recall with N/A, documenting raw TP, FP, FN counts and sample summarization rules.
+      - Established the 12-cell calibration coverage matrix across the 40 calibration tasks ($N_{\text{cal}} \ge 3$ tasks per cell, 9–12 baseline runs per cell) with frozen reference latency rules.
+      - Defined handling of failed runs, timeouts, partial traces, and missing tokens in task-level aggregations and Pareto dominance without data deletion.
+      - Confirmed `rubric_relevance` as a dedicated nullable database column in the planned Task 5.4 migration with strict separation from constraint telemetry.
+      - Clarified the 108-run sampling structure as 12 independent task units $\times$ 3 conditions $\times$ 3 technical repetitions, avoiding pseudoreplication.
+      - Preserved the Phase 4 checkpoint `2bd2de5` and confirmed zero code implementation or schema migration occurred.
+
+  -   Completed Phase 5 Final Statistical Clarifications (Documentation Only):
+      - Explicitly characterized the frozen Group A reference latency as an empirical calibration estimate from 3–4 independent task-level experimental units per cell, reporting standard deviations and sample sizes without unsupported statistical power claims.
+      - Defined the exact 108-run human audit sampling rule: selecting exactly one task unit from each of the 12 domain-complexity cells ($12 \text{ tasks} \times 3 \text{ conditions} \times 3 \text{ technical repetitions} = 108 \text{ runs}$), preserving the task as the paired experimental unit without pseudoreplication.
+      - Revised Pareto treatment of operational failures: excluded incomplete cells ($N_{\text{comp}} = 0$) from ordinary continuous Pareto dominance without artificial value assignments, reporting operational failures under reliability metrics and tracking unavailable comparison counts.
+      - Verified consistency across all three Phase 5 planning documents, preserving the approved 60-task, 3-condition, 3-repetition experimental design and checkpoint `2bd2de5`.
+
+  -   Completed Phase 5 Final Documentation Freeze:
+      - Defined calibration cell standard deviation strictly across the independent task-level mean latencies ($N_{\text{cal}} \in \{3, 4\}$ per cell), preventing pseudoreplication and explicitly characterizing estimates as empirical calibration baselines with uncertainty limitations.
+      - Established a reproducible pseudo-random selection protocol for the 108-run human audit: selecting exactly one task unit per domain-complexity cell using pinned seed 20261031 and freezing task IDs prior to inspecting evaluation outcomes, including all 9 executions per task.
+      - Preserved Phase 4 checkpoint `2bd2de5` and confirmed zero code implementation or schema migration occurred.
+
+  -   Completed Phase 5 Freeze Integrity Verification:
+      - Verified `data/human_audit_selected_tasks.json`: file is currently absent (not yet generated, as Phase 5 implementation is pending); verified that line 31 of `.gitignore` (`data/`) currently ignores this path. Documented minimum safe correction for authorization: adding `!data/human_audit_selected_tasks.json` exception or using tracked `metadata/` path upon Task 5.6 CLI execution.
+      - Documented complete RNG specification: standard Python 3.13.1 `random.Random` (Mersenne Twister `MT19937`), seed `20261031`, and lexicographic ASCII sorting by `task_key`.
+      - Confirmed audit population encompasses the complete 60-task benchmark suite (40 calibration + 20 held-out tasks), sampling both regimes without protocol contamination.
+      - Preserved Phase 4 checkpoint `2bd2de5` and verified zero code implementation or database migration occurred.

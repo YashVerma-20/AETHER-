@@ -944,3 +944,218 @@ Phase 4 complete and verified. Stop and await user authorization before starting
 
 Phase 4 (Baseline Multi-Agent System): COMPLETED AND VERIFIED.
 Phase 5 (Evaluation and Metrics Engine): NOT STARTED.
+
+### Session: AETHER-20261031-010 (Phase 5 Planning: Evaluation and Metrics Engine)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Planning & Specification ONLY
+-   **Status:** PLANNING COMPLETE; IMPLEMENTATION PENDING AUTHORIZATION
+
+#### Context
+
+User issued Phase 5 Planning Authorization covering research-design review, technical planning, metric definitions, architecture specification, and acceptance criteria. Explicit constraint: strictly no implementation of application code, schema migrations, or external models yet.
+
+#### Scope of work executed
+
+1. Researched and designed reproducible Evaluation and Metrics Engine for AETHER.
+2. Formalized all 12 quantitative and qualitative metrics across the 6 required categories in `docs/13_PHASE_5_METRIC_DICTIONARY.md`.
+3. Created technical specification document in `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md` detailing architecture, deterministic/subjective separation, LLM-as-judge bias mitigations, human double-blind protocol, data leakage prevention, proposed `task_evaluation_aggregates` database schema, API contracts, and Tasks 5.1–5.7 dependency breakdown.
+4. Created evaluation rubric and objective-vs-subjective matrix in `docs/14_PHASE_5_EVALUATION_RUBRIC.md` with explicit scoring anchors (0.00, 0.25, 0.50, 0.75, 1.00), deterministic constraint validator rules, and inter-rater reliability threshold (Krippendorff'\''s alpha >= 0.70).
+5. Maintained ₹0 budget and strict local CPU inference boundaries.
+
+#### Files created
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+- `docs/13_PHASE_5_METRIC_DICTIONARY.md`
+- `docs/14_PHASE_5_EVALUATION_RUBRIC.md`
+
+#### Verification
+
+- Planning documents cross-referenced with `05_RESEARCH_DESIGN.md` and `11_PHASE_4_BASELINE_REPORT.md`.
+- No code or database migrations executed (Phase 5 remains purely in planning).
+
+#### Remaining work
+
+Wait for explicit user authorization before proceeding to Phase 5 implementation.
+
+### Session: AETHER-20261031-011 (Phase 5 Specification Revision: Evaluation and Metrics Engine)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Planning Revision
+-   **Status:** PLANNING REVISION COMPLETE; IMPLEMENTATION PENDING AUTHORIZATION
+
+#### Context
+
+User issued Phase 5 Specification Review and Revision instructions addressing 7 methodological and architectural items:
+1. Disaggregating task success into component metrics (pipeline completion, constraint compliance, quality, and operational task success).
+2. Correcting human validation sampling to 108 runs (20% of 540 planned executions) with explicit stratification across 4 domains, 3 complexity levels, and 3 groups.
+3. Separating genuine dual-objective Pareto dominance from baseline-normalized efficiency scoring.
+4. Partitioning reviewer collaboration metrics into active vs. deferred components.
+5. Reconciling database mapping directly against existing Phase 3/4 SQLAlchemy models (`tasks`, `experimental_conditions`, `experimental_runs`, `agent_execution_records`, `performance_measurements`, `team_selection_decisions`, `decision_explanations`, `historical_performance_records`).
+6. Strengthening LLM judge bias mitigations (field-isolated evaluation, length-neutral prompt, temperature 0.0, seed 42) and formalizing Krippendorff alpha (>= 0.70) acceptance criteria.
+7. Providing fully verified mathematical definitions, worked numerical examples, and automated testing strategies for all metrics.
+
+#### Files revised
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+- `docs/13_PHASE_5_METRIC_DICTIONARY.md`
+- `docs/14_PHASE_5_EVALUATION_RUBRIC.md`
+
+#### Verification
+
+- All formulas mathematically verified.
+- Database mapping checked against `backend/models.py` and Alembic versions.
+- Zero code or database migrations executed. Phase 5 remains strictly in planning.
+
+#### Remaining work
+
+Wait for independent review and explicit user authorization before starting Phase 5 implementation.
+
+### Session: AETHER-20261031-012 (Phase 5 Final Methodological Corrections)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Final Planning Revision
+-   **Status:** FINAL PLANNING SPECIFICATION COMPLETE; IMPLEMENTATION PENDING AUTHORIZATION
+
+#### Context
+
+User issued Phase 5 Final Methodological Corrections addressing 6 specific items:
+1. Separating human inter-rater reliability (ordinal Krippendorff's alpha >= 0.70) from LLM-versus-human agreement (weighted Cohen's kappa >= 0.65, Spearman rho, MAE <= 0.125).
+2. Formulating tri-objective Pareto dominance (Quality max, Latency min, Token consumption min) at the task-level experimental unit.
+3. Defining the calibration reference freezing protocol for baseline-normalized efficiency scoring (J_eff) to prevent held-out data leakage.
+4. Disambiguating Unique-Agent Utilization Ratio (distinct roles / 4.0) from Total Agent Invocation Count (cumulative executions).
+5. Establishing Reviewer defect precision and recall using independently verified reference standards, treating the boolean issue flag as diagnostic telemetry only.
+6. Resolving database field mappings against backend/models.py and Alembic migrations, identifying missing rubric_relevance column and defining immediate JSONB fallback and planned migration.
+
+#### Files revised
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+- `docs/13_PHASE_5_METRIC_DICTIONARY.md`
+- `docs/14_PHASE_5_EVALUATION_RUBRIC.md`
+
+#### Verification
+
+- Tri-objective dominance mathematical properties verified.
+- Calibration freezing rules prevent data leakage.
+- Database mapping audited against actual code.
+- Zero code or database migrations executed. Phase 5 remains strictly in planning.
+
+#### Remaining work
+
+Wait for independent acceptance review and explicit user authorization before starting Phase 5 implementation.
+
+### Session: AETHER-20261031-013 (Phase 5 Final Acceptance Audit: Documentation Only)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Final Planning Acceptance Audit
+-   **Status:** FINAL PLANNING ACCEPTANCE SPECIFICATION COMPLETE; ZERO IMPLEMENTATION
+
+#### Context
+
+User issued Phase 5 Final Acceptance Audit instructions addressing 6 specific methodological items:
+1. Clarifying human consensus derivation into adjudicated discrete ordinal consensus (for weighted Cohen's kappa) and continuous average consensus (for Spearman rho and MAE).
+2. Revising zero-denominator conventions for defect precision and recall to report N/A rather than assigning an artificial 1.0, and reporting raw counts (TP, FP, FN).
+3. Defining the 12 domain-complexity cell coverage matrix across the 40 calibration tasks (>= 3 tasks per cell, 9-12 baseline run observations per cell) and frozen reference protocol.
+4. Defining comprehensive handling of failed runs, partial telemetry, and missing metrics without data deletion or pseudoreplication.
+5. Confirming database mapping: rubric_relevance is a dedicated nullable column in planned Task 5.4 migration with strict separation from constraint telemetry.
+6. Clarifying the 108-run sampling structure: 12 independent task units x 3 conditions x 3 repetitions without pseudoreplication.
+
+#### Files revised
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+- `docs/13_PHASE_5_METRIC_DICTIONARY.md`
+- `docs/14_PHASE_5_EVALUATION_RUBRIC.md`
+
+#### Verification
+
+- Preserved Phase 4 checkpoint: `2bd2de5`.
+- Preserved 60-task, 3-condition, 3-repetition experimental design.
+- Zero code files created/edited; zero migrations generated/applied; zero dependencies installed.
+
+#### Remaining work
+
+Wait for independent acceptance review and explicit user authorization before starting Phase 5 implementation.
+
+### Session: AETHER-20261031-014 (Phase 5 Final Statistical Clarifications: Documentation Only)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Final Statistical Clarification
+-   **Status:** FINAL PLANNING ACCEPTANCE SPECIFICATION COMPLETE; ZERO IMPLEMENTATION
+
+#### Context
+
+User issued Phase 5 Final Statistical Clarifications addressing 4 specific methodological items:
+1. Correcting calibration sample claims: characterizing the frozen Group A reference latency as an empirical baseline estimate from 3-4 independent task units per cell, not as a statistically powered population estimate, reporting sample size and standard deviation.
+2. Formulating the exact 108-run human audit allocation rule: selecting exactly one task unit from each of the 12 domain-complexity cells (12 tasks x 3 conditions x 3 repetitions = 108 runs), maintaining the task as the paired experimental unit without pseudoreplication.
+3. Revising Pareto treatment of operational failures: excluding incomplete cells (N_comp = 0) from ordinary continuous Pareto dominance without artificial values (Q=0, T=inf), recording operational failure separately under reliability metrics and reporting the count of unavailable comparisons.
+4. Performing complete consistency audit across all three Phase 5 documents, confirming preservation of the 60-task, 3-condition, 3-repetition experimental design and checkpoint `2bd2de5`.
+
+#### Files revised
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+- `docs/13_PHASE_5_METRIC_DICTIONARY.md`
+- `docs/14_PHASE_5_EVALUATION_RUBRIC.md`
+
+#### Verification
+
+- Checked git status: zero code files created/edited; zero migrations generated/applied; zero dependencies installed.
+- Preserved Phase 4 checkpoint: `2bd2de5`.
+
+#### Remaining work
+
+Wait for independent acceptance review and explicit user authorization before starting Phase 5 implementation.
+
+### Session: AETHER-20261031-015 (Phase 5 Final Documentation Freeze)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Documentation Freeze
+-   **Status:** FINAL PLANNING SPECIFICATION FROZEN; ZERO IMPLEMENTATION
+
+#### Context
+
+User issued Phase 5 Final Documentation Freeze instructions addressing two final clarifications:
+1. Defining calibration cell standard deviation strictly across the independent task-level mean latencies, reporting N=3 or N=4 independent tasks per cell, without pooling individual technical run repetitions or asserting unsupported population statistical power.
+2. Formulating a reproducible random selection procedure for the 108-run human audit: selecting one task unit randomly from each of the 12 domain-complexity cells using a pinned seed (SEED=20261031), recording eligible pools and freezing task IDs prior to inspecting evaluation outcomes, and including all nine executions per task.
+
+#### Files revised
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+- `docs/13_PHASE_5_METRIC_DICTIONARY.md`
+- `docs/14_PHASE_5_EVALUATION_RUBRIC.md`
+
+#### Verification
+
+- Checked git status: zero code files created/edited; zero migrations generated/applied; zero dependencies installed.
+- Preserved Phase 4 checkpoint: `2bd2de5`.
+- Preserved the approved 60-task, 3-condition, 3-repetition experimental design.
+
+#### Remaining work
+
+Wait for separate explicit authorization before starting Phase 5 implementation.
+
+### Session: AETHER-20261031-016 (Phase 5 Freeze Integrity Verification: Documentation Only)
+
+-   **Date:** 2026-10-31
+-   **Phase:** Phase 5 (Evaluation and Metrics Engine) — Freeze Integrity Verification
+-   **Status:** SPECIFICATION VERIFIED & FROZEN; ZERO IMPLEMENTATION; AWAITING AUTHORIZATION
+
+#### Context
+
+User issued Phase 5 Freeze Integrity Verification covering:
+1. Verifying status of data/human_audit_selected_tasks.json: determined file is currently absent and untracked; line 31 of .gitignore (`data/`) currently ignores the data directory. Documented finding and proposed whitelisting `!data/human_audit_selected_tasks.json` or storing under `metadata/` upon implementation.
+2. Formulating full reproducible random selection algorithm: standard Python 3.13.1 `random.Random` (Mersenne Twister `MT19937`), seed `20261031`, lexicographic sorting by task_key, and exact 1-per-cell selection.
+3. Explicitly confirming audit population: encompasses all 60 benchmark tasks (40 calibration + 20 held-out across 12 cells of 5 tasks each), sampling both regimes proportionally without compromising protocol provenance.
+4. Preserving checkpoint `2bd2de5` and confirming zero implementation or migration occurred.
+
+#### Files revised
+
+- `docs/12_PHASE_5_EVALUATION_SPECIFICATION.md`
+
+#### Verification
+
+- git status checked: zero code or migration files modified.
+- git rev-parse HEAD confirmed: `2bd2de5c74ce9e6b5417ec6e409395f190ddb4ce`.
+
+#### Remaining work
+
+Wait for explicit user authorization before starting Phase 5 implementation.
