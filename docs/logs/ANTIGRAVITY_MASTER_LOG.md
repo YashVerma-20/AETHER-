@@ -1327,3 +1327,34 @@ Wait for explicit user authorization before starting Phase 5 implementation.
   3. Re-verified batch lifecycle consistency: confirmed authoritative batch lifecycle states (OPEN, FINALIZING, FINALIZED), complete atomic rollback on failure leaving batch OPEN for retry, and failure logging via independent audit/error records without persistent FAILED_FINALIZATION state.
   4. Confirmed zero blockers remain: all 13 sections internally consistent, Group A/B/C isolation preserved, all metrics, formulas, thresholds, rubric weights, and experimental sample sizes (540 runs) intact.
 - **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 1b7c1ae and Phase 4 checkpoint 2bd2de5. No application code, migrations, or dependencies modified.
+
+
+## AETHER-20261101-028: Phase 5 Task 5.2 - Test Harness and Migration Preparation
+- **Task:** Task 5.2 Test Harness and Migration Preparation.
+- **Activity & Findings:**
+  1. Completed thorough repository inspection: verified PostgreSQL 17 on dedicated port 5433, current schema revision bee8c24b9098 (8 tables), baseline Group A pipeline in backend/agents/pipeline.py, and deterministic mock client testing patterns (MockOllamaClient) in existing test suite.
+  2. Created `docs/16_PHASE_5_TEST_STRATEGY.md`: established 5-layer test architecture covering 8 test groups (Rubric evaluation, Evaluation persistence, Aggregation, Isolation, Batch lifecycle & concurrency races, 5-state accounting, API contracts, Regression); specified deterministic mock fixtures, test database isolation, hardware budget constraints (i5-13550H, 16GB RAM), and acceptance criteria.
+  3. Created `docs/17_PHASE_5_MIGRATION_IMPLEMENTATION_PLAN.md`: established database compatibility matrix comparing existing models to proposed architecture; documented 4 Alembic migrations (performance_measurements.rubric_relevance, experiment_batches & experimental_runs.batch_id FK, evaluation_results append-only table, task_evaluation_aggregates table); specified pre-migration backups, foreign-key hierarchy, existing-data compatibility, rollback procedures, and migration acceptance criteria.
+  4. Created `docs/18_PHASE_5_IMPLEMENTATION_READINESS.md`: compiled Task 5.2 findings, existing vs. planned implementation comparison, directed dependency map, risk register, unresolved decisions, recommended implementation task sequence (Tasks 5.3 through 5.6), and explicit go/no-go criteria.
+  5. Preserved research integrity: all frozen research specifications (Documents 12-15), sample sizes (540 runs), thresholds, rubric weights, and isolation rules remain intact.
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 793ae78. No application code, database migrations, dependencies, or database records were modified or executed.
+
+
+## AETHER-20261101-029: Phase 5 Task 5.2 - Targeted Architecture and Migration Audit
+- **Task:** Task 5.2 targeted architecture and migration audit following detailed deliverable review.
+- **Activity & Corrections Applied:**
+  1. **Evaluation Append-Only & Foreign-Key Protection:**
+     - Replaced `ON DELETE CASCADE` on `evaluation_results.run_id` with `ON DELETE RESTRICT` (or `NO ACTION`) across migration plan and readiness report.
+     - Documented rationale: evaluation records constitute primary empirical provenance and research observations that must be permanently protected against accidental cascading deletion from parent runs.
+     - Added Migration Acceptance Criterion 4 enforcing that PostgreSQL blocks parent run deletion if evaluations exist.
+     - Added PostgreSQL integration test `TEST-PERSIST-07: test_parent_run_deletion_blocked_by_restrict` in Document 16 Group B.
+  2. **Frozen Scheduled-Replicate Manifest Architecture:**
+     - Explicitly evaluated representations: static versioned artifact vs. dedicated database table vs. dynamic SQL view.
+     - Rejected dynamic SQL view alone as the sole mechanism due to catalog drift vulnerability (tasks/conditions mutations silently alter manifest).
+     - Adopted version-controlled static artifact `metadata/scheduled_manifest_v1.0.json` (540 records, v1.0, timestamp, SHA-256 hash) as the authoritative primary source of truth, with optional database staging table.
+     - Updated `TEST-BATCH-07` and added `TEST-BATCH-11: test_schedule_manifest_integrity_and_versioning` to verify manifest parsing, SHA-256 integrity, 540 expected count, and unique triple validation.
+  3. **PostgreSQL Migration Locking Behavior & Operational Precautions:**
+     - Corrected DDL locking statements: noted that while PostgreSQL 17 avoids table rewrite for nullable columns without defaults, `ALTER TABLE performance_measurements ADD COLUMN rubric_relevance` still acquires an `AccessExclusiveLock` on `performance_measurements`, briefly blocking concurrent reads and writes.
+     - Documented operational precautions: setting `SET lock_timeout = '5s'` before DDL execution to fail fast rather than backlog connections, migrating during low-activity maintenance windows, and verifying lock release.
+  4. Updated deliverables: `docs/16_PHASE_5_TEST_STRATEGY.md`, `docs/17_PHASE_5_MIGRATION_IMPLEMENTATION_PLAN.md`, and `docs/18_PHASE_5_IMPLEMENTATION_READINESS.md`.
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 793ae78. No application code, database migrations, dependencies, or database records were modified or executed.

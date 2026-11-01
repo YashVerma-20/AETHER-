@@ -230,3 +230,19 @@ work-session history belongs in `ANTIGRAVITY_MASTER_LOG.md`.
 - Confirmed authoritative batch lifecycle (OPEN, FINALIZING, FINALIZED), atomic rollback semantics, and independent audit/error record contract.
 - Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`.
 - No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Task 5.2 Test Harness and Migration Preparation
+- Completed repository inspection of Phase 3 database foundation and Phase 4 baseline pipeline.
+- Authored `docs/16_PHASE_5_TEST_STRATEGY.md` defining 8 test groups, fixture strategies, and hardware-conscious execution plans.
+- Authored `docs/17_PHASE_5_MIGRATION_IMPLEMENTATION_PLAN.md` establishing compatibility matrix, 4 Alembic migration specifications, and rollback protocols.
+- Authored `docs/18_PHASE_5_IMPLEMENTATION_READINESS.md` detailing existing vs planned functionality, dependency mapping, risk register, and go/no-go criteria.
+- Verified frozen research protocols, metrics, thresholds, and experimental constraints remain intact.
+- No application code, database migrations, dependencies, or database records modified.
+
+### 2026-11-01 — Phase 5 Task 5.2 Targeted Architecture and Migration Audit
+- Corrected `evaluation_results.run_id` foreign key from `ON DELETE CASCADE` to `ON DELETE RESTRICT`, permanently safeguarding empirical evaluation records against parent run deletion.
+- Added PostgreSQL integration test `TEST-PERSIST-07` in `docs/16_PHASE_5_TEST_STRATEGY.md` verifying parent run deletion is blocked by foreign key constraint.
+- Rejected dynamic SQL view alone for scheduled replicate manifest; established `metadata/scheduled_manifest_v1.0.json` ($N=540$, SHA-256 hash verified) as the frozen source of truth, with `TEST-BATCH-11` integrity validation.
+- Corrected PostgreSQL 17 DDL locking language for `rubric_relevance` addition to document `AccessExclusiveLock` metadata lock and require `SET lock_timeout = '5s'` operational guard.
+- Updated `docs/16_PHASE_5_TEST_STRATEGY.md`, `docs/17_PHASE_5_MIGRATION_IMPLEMENTATION_PLAN.md`, and `docs/18_PHASE_5_IMPLEMENTATION_READINESS.md`.
+- No application code, database migrations, dependencies, or database records modified.
