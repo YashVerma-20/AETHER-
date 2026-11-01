@@ -147,3 +147,86 @@ work-session history belongs in `ANTIGRAVITY_MASTER_LOG.md`.
       - Documented complete RNG specification: standard Python 3.13.1 `random.Random` (Mersenne Twister `MT19937`), seed `20261031`, and lexicographic ASCII sorting by `task_key`.
       - Confirmed audit population encompasses the complete 60-task benchmark suite (40 calibration + 20 held-out tasks), sampling both regimes without protocol contamination.
       - Preserved Phase 4 checkpoint `2bd2de5` and verified zero code implementation or database migration occurred.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Corrections (R2)
+- Corrected composite rubric formula to frozen weighted formula (Q_out = 0.35*corr + 0.25*comp + 0.20*coh + 0.20*rel).
+- Separated Pareto eligibility from Pareto dominance; incomplete cells excluded from dominance comparisons.
+- Redesigned evaluation results as append-only immutable records with evaluation_sequence.
+- Removed FINAL_DATASET from evaluation API; defined as separate offline analysis.
+- Tightened historical store eligibility with 7-check verification table.
+- Separated metric responsibilities: M-01 (Telemetry), M-02 (Constraint), M-03 (Task Success Synthesizer), M-04 (Rubric Evaluator).
+- Architecture document: `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R2).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Review Corrections (R3)
+- Replaced unsafe aggregate locking with PostgreSQL-safe parent row lock on `experimental_runs` for concurrent sequence allocation.
+- Defined explicit indeterminate outcome for M-03 when output quality is unavailable (no silent pass/fail).
+- Specified strict independent latest-valid-result selection partitioned by `(run_id, evaluator_type)` with zero cross-type substitution.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R3).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Clarification (R4)
+- Extended M-03 missing-input behavior to handle null `C_rules` with distinct indeterminate reason code (`INDETERMINATE_MISSING_CONSTRAINT_EVALUATION`) while preserving pipeline termination precedence.
+- Added Evaluation Coverage ($N_{evaluable} / N_{eligible\_runs} \times 100\%$) co-reported alongside TSR over evaluable runs, keeping indeterminate evaluations transparent.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R4).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Denominator Clarification (R5)
+- Anchored Evaluation Coverage denominator to prescribed design schedule $N_{\text{scheduled\_runs}}$ ($R=3$ replicates per cell).
+- Formulated strict mutually exclusive accounting identity: $N_{\text{scheduled\_runs}} = N_{\text{successful}} + N_{\text{failed}} + N_{\text{indeterminate}} + N_{\text{unobserved}}$.
+- Defined identification and reporting of unobserved runs without silent omission or failure misattribution.
+- Preserved TSR over evaluable runs ($N_{\text{successful}} / N_{\text{evaluable}} \times 100\%$) co-reported with Evaluation Coverage.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R5).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Scheduled Replicate Identity Clarification (R6)
+- Defined stable scheduled-repetition identity `(task_id, condition_id, replicate_index)` ($R=3$, 540 total scheduled runs) associated with `experimental_runs.run_number` and unique index `ix_runs_task_condition_runnum`.
+- Specified schedule manifest $\mathcal{M}_{\text{scheduled}}$ design and identified future schema support for manifest persistence.
+- Corrected outcome classification into 5 mutually exclusive lifecycle states: `UNOBSERVED`, `IN_PROGRESS`, `INDETERMINATE`, `SUCCESS`, `FAILED`.
+- Specified `IN_PROGRESS` lifecycle before and after batch finalization boundary: active monitoring prior to boundary; transition to `ABANDONED_EXECUTION_UNRESOLVED_AT_FINALIZATION` under $N_{\text{unobserved}}$ at boundary without misattribution as an agent failure.
+- Applied accounting identity $N_{\text{scheduled\_runs}} = N_{\text{successful}} + N_{\text{failed}} + N_{\text{indeterminate}} + N_{\text{unobserved}}$ strictly post-finalization.
+- Preserved all frozen research protocol metrics, thresholds, and weights.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R6).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Lifecycle Accounting Correction (R7)
+- Corrected abandoned-run classification by defining `N_abandoned` separately from `N_unobserved`.
+- Established five mutually exclusive final accounting categories: `SUCCESS`, `FAILED`, `INDETERMINATE`, `UNOBSERVED`, and `ABANDONED`.
+- Enforced post-finalization accounting identity: `N_scheduled_runs = N_successful + N_failed + N_indeterminate + N_unobserved + N_abandoned`.
+- Formally defined batch-finalization boundary trigger events, active execution verification query, audit recording, and preclusion of arbitrary timeout durations.
+- Preserved zero-denominator handling (`null / N/A`) and verified that `N_unobserved` and `N_abandoned` penalize Evaluation Coverage without distorting TSR or misattributing agent failures.
+- Aligned Task-Level Aggregator computed fields, Testing Strategy, and `TaskConditionSummary` DTO.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R7).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Consistency Correction (R8)
+- Documented concurrency-safe batch finalization via PostgreSQL row-level locking (`SELECT ... FOR UPDATE`) and conditional atomic updates with expected prior states (`WHERE status IN ('PENDING', 'RUNNING')`).
+- Handled concurrent worker completion races, rejecting late worker completions post-finalization while preventing completed terminal runs from being overwritten by `ABANDONED`.
+- Corrected `TaskConditionSummary` DTO default to `batch_finalized: bool = False`, requiring explicit binding to authoritative batch state so missing state cannot silently imply finalization.
+- Documented that final accounting and evaluation coverage remain non-final while a batch is open.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R8).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Batch-Level Concurrency Correction (R9)
+- Documented batch-level serialization protocol to prevent execution creation from racing with finalization and manifest reconciliation.
+- Defined authoritative batch lifecycle state machine: `OPEN`, `FINALIZING`, `FINALIZED`, and `FAILED_FINALIZATION`.
+- Specified two-tier concurrency control: batch-level lock acquisition (`FOR UPDATE` / CAS) freezing new run creation, followed by row-level active run reconciliation.
+- Specified schedule manifest reconciliation against $\mathcal{M}_{	ext{scheduled}}$ post-freeze, ensuring absent replicates are reliably classified as `UNOBSERVED` without concurrent insert races.
+- Defined transaction rollback and retry semantics: complete transaction rollback on failure so partially finalized batches are never reported as finalized.
+- Documented future `experiment_batches` table schema support.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R9).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Rollback Semantics Clarification (R10)
+- Clarified failed batch finalization default contract: atomic transaction rollback leaves the batch `OPEN` (never `FINALIZED`).
+- Removed contradictory `FAILED_FINALIZATION` state from the rolled-back transaction; failed attempts are recorded via independent audit logging.
+- Confirmed that `FINALIZED` is established strictly by a successful commit of reconciliation, accounting validation, and audit persistence.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md` (R10).
+- No application code, migrations, or dependencies changed.
+
+### 2026-11-01 — Phase 5 Evaluation Engine Architecture Final Acceptance & Reconciliation
+- Reconciled Section 10 database audit classification table to include planned `experiment_batches` table and `batch_id` foreign key.
+- Corrected Section 12 implementation sequence numbering to a clean sequential sequence (1 to 13).
+- Confirmed authoritative batch lifecycle (OPEN, FINALIZING, FINALIZED), atomic rollback semantics, and independent audit/error record contract.
+- Documented in `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`.
+- No application code, migrations, or dependencies changed.

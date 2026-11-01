@@ -1159,3 +1159,171 @@ User issued Phase 5 Freeze Integrity Verification covering:
 #### Remaining work
 
 Wait for explicit user authorization before starting Phase 5 implementation.
+
+
+## 2026-11-01 Phase 5 Evaluation Engine Architecture Design
+- Designed modular Evaluation Engine architecture aligned with frozen Phase 5 specifications.
+- Defined orchestrator, deterministic constraint evaluator, rubric quality evaluator, metrics calculator, task-level aggregator, and historical data boundary.
+- Specified Python-style interfaces, data flow diagram, database integration plan, API contracts, testing matrix, and research-protocol safeguards.
+- Added documentation at docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md.
+- No code, migrations, or external services introduced.
+
+## AETHER-20261101-018: Phase 5 Evaluation Engine Architecture — Final Corrections (R2)
+- **Task:** Task 5.1 final architecture corrections following independent review.
+- **Changes applied to** docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md:
+  1. Composite rubric formula corrected to frozen weighted formula: Q_out = 0.35*correctness + 0.25*completeness + 0.20*coherence + 0.20*relevance. Simple mean removed. No renormalisation when dimensions missing; composite is null if any dimension is null.
+  2. Pareto eligibility separated from Pareto dominance. Eligibility requires all three repetitions completed and all three objective means non-null. Incomplete cells excluded from Pareto comparisons but remain in dataset for reliability analysis.
+  3. Evaluation results redesigned as append-only immutable records. New evaluations create new rows with incremented evaluation_sequence. Previous unique constraint (run_id, evaluator_type) replaced with (run_id, evaluator_type, evaluation_sequence). Human/adjudicated records are never overwritten; duplicates rejected with 409.
+  4. FINAL_DATASET removed from evaluation API evaluator types. Final research dataset defined as a separate offline read-only analysis operation.
+  5. Historical store provenance tightened with explicit 7-check eligibility table: Group C only, CALIBRATION partition only, AUTOMATED evaluator only, SUCCESS status, complete telemetry, valid source run, duplicate prevention.
+  6. Metric responsibility separated: M-01 pipeline completion → Telemetry Calculator; M-02 constraint compliance → Constraint Evaluator; M-04 output quality → Rubric Evaluator; M-03 task success → Task Success Synthesizer (derived gate). New metric responsibility table added.
+  7. Full consistency audit performed: architecture diagram updated to match module responsibilities; API contract updated to remove FINAL_DATASET and force parameter; interface pseudocode corrected with proper Pydantic typing and default_factory.
+- **Files modified:** docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md (overwrite with R2), docs/logs/ANTIGRAVITY_MASTER_LOG.md (appended), docs/logs/CHANGELOG.md (appended).
+- **No application code, migrations, dependencies, or API implementation changed.**
+- **HEAD remains:** 1b7c1ae.
+
+## AETHER-20261101-019: Phase 5 Evaluation Engine Architecture — Final Review Corrections (R3)
+- **Task:** Task 5.1 architecture final review corrections (R3) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Safe concurrent sequence allocation: Replaced invalid aggregate locking with PostgreSQL-safe exclusive row-level locking on the stable parent record (`SELECT id FROM experimental_runs WHERE id = :run_id FOR UPDATE`). Sequence determined while holding lock (`COALESCE(MAX, 0) + 1`), enforced by composite unique index `(run_id, evaluator_type, evaluation_sequence)`. Conflict handling with automatic retry (up to 3 attempts) and 409 error on exhaustion. Prior evaluation records remain strictly immutable.
+  2. Explicit M-03 behavior when quality is unavailable: Defined explicit indeterminate outcome (`task_success = null`, `task_success_reason = "INDETERMINATE_MISSING_QUALITY_EVALUATION"`) when a run completes at pipeline level ($R_{pipeline}=1$) and meets constraints ($C_{rules} >= 0.85$) but $Q_{out}$ is null due to missing/unparseable rubric evaluation. Prohibited silent pass and silent failure. Defined $R_{pipeline}$ strictly as binary {0, 1}. Clarified that indeterminate runs are tracked via $N_{indeterminate_evaluations}$ and excluded from valid TSR denominator to prevent artificial reliability deflation.
+  3. Correct latest-valid-result selection: Specified independent selection partitioned by `(run_id, evaluator_type)` with zero cross-type substitution or mixing between AUTOMATED, HUMAN, and ADJUDICATED evaluations. Specified exact SQL queries for latest SUCCESS record and diagnostic fallback. Updated summary DTOs to maintain segregated evaluation lists.
+- **Files modified:** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`, `docs/logs/ANTIGRAVITY_MASTER_LOG.md`, `docs/logs/CHANGELOG.md`.
+- **No application code, migrations, dependencies, or API implementation changed.**
+- **HEAD remains:** 1b7c1ae.
+
+## AETHER-20261101-020: Phase 5 Evaluation Engine Architecture — Final Clarification (R4)
+- **Task:** Task 5.1 architecture final clarification (R4) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Complete M-03 missing-input behavior: Extended outcome matrix and implementation logic to explicitly handle null or unavailable deterministic constraints ($C_{rules}$). Pipeline failure or timeout takes absolute precedence ($S_{task}=0$, `FAILED_PIPELINE_TERMINATION`). If pipeline completes but constraints check is missing/unparseable, $S_{task}$ evaluates to null with distinct reason code `INDETERMINATE_MISSING_CONSTRAINT_EVALUATION`. If constraints pass but $Q_{out}$ is unavailable, retained indeterminate outcome (`INDETERMINATE_MISSING_QUALITY_EVALUATION`). Preserved existing thresholds (\tau_{rules}=0.85, \tau_{qual}=0.70) and weighted rubric formula without silently classifying missing inputs as pass or fail.
+  2. Evaluation Coverage metric added alongside TSR: Defined Evaluation Coverage ($C_{eval} = N_{evaluable} / N_{eligible\_runs} \times 100\%$) and Task Success Rate (\text{TSR} = N_{successful} / N_{evaluable} \times 100\%). Formally defined all counts: $N_{successful}$, $N_{failed}$, $N_{indeterminate}$, $N_{evaluable}$, and $N_{eligible\_runs}$. Required TSR and Evaluation Coverage to be co-reported for every experimental condition, ensuring indeterminate runs remain transparent and are not silently counted as failures or dropped from reliability reporting.
+  3. Updated Section 3.5, 3.6, 7, 8, and 11 (`TaskConditionSummary` DTO) to include evaluation coverage and complete M-03 matrix testing.
+- **Files modified:** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`, `docs/logs/ANTIGRAVITY_MASTER_LOG.md`, `docs/logs/CHANGELOG.md`.
+- **No application code, migrations, dependencies, or API implementation changed.**
+- **HEAD remains:** 1b7c1ae.
+
+## AETHER-20261101-021: Phase 5 Evaluation Engine Architecture — Final Denominator Clarification (R5)
+- **Task:** Task 5.1 architecture final denominator clarification (R5) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Fixed evaluation coverage denominator: Anchored evaluation coverage to the frozen experimental design schedule $N_{\text{scheduled\_runs}}$ ($R=3$ replicates per task-condition cell; 540 runs total across benchmark) rather than observed counts.
+  2. Formulated fundamental accounting identity: Defined $N_{\text{scheduled\_runs}} = N_{\text{successful}} + N_{\text{failed}} + N_{\text{indeterminate}} + N_{\text{unobserved}}$, valid under mutually exclusive outcome assignments.
+  3. Distinguished operational run categories:
+     - $N_{\text{successful}}$: Definitive task-success ($S_{\text{task}} = 1$).
+     - $N_{\text{failed}}$: Definitive task-failure ($S_{\text{task}} = 0$).
+     - $N_{\text{indeterminate}}$: Observed runs lacking required evaluation data ($S_{\text{task}} = \text{null}$).
+     - $N_{\text{unobserved}}$: Scheduled repetitions lacking execution records in database ($N_{\text{unobserved}} = R - N_{\text{observed}}$).
+     - $N_{\text{evaluable}}$: $N_{\text{successful}} + N_{\text{failed}}$.
+  4. Specified Evaluation Coverage ($C_{\text{eval}} = N_{\text{evaluable}} / N_{\text{scheduled\_runs}} \times 100\%$) and preserved TSR ($\text{TSR} = N_{\text{successful}} / N_{\text{evaluable}} \times 100\%$, reported as null/N/A if $N_{\text{evaluable}} = 0$).
+  5. Specified identification and operational reporting of unobserved runs: Recorded with distinct status `UNOBSERVED` and reason `UNOBSERVED_SCHEDULED_REPLICATE_MISSING`. Enforced rule that unobserved runs are never silently excluded, never counted as agent failures, and never conflated with indeterminate evaluations.
+  6. Enforced mandatory co-reporting of TSR, Evaluation Coverage, $N_{\text{indeterminate}}$, and $N_{\text{unobserved}}$ across all experimental conditions.
+  7. Updated Section 3.5, 3.6, 8, and 11 (`TaskConditionSummary` DTO).
+- **Files modified:** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`, `docs/logs/ANTIGRAVITY_MASTER_LOG.md`, `docs/logs/CHANGELOG.md`.
+- **No application code, migrations, dependencies, or API implementation changed.**
+- **HEAD remains:** 1b7c1ae.
+
+
+## AETHER-20261101-022: Phase 5 Evaluation Engine Architecture - Scheduled Replicate Identity Clarification (R6)
+- **Task:** Task 5.1 architecture scheduled replicate identity and lifecycle clarification (R6) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Defined stable scheduled-repetition identity: Each prescribed experimental unit is identified by `(task_id, condition_id, replicate_index)` with replicate range `1..R` where $R=3$ (540 total scheduled repetitions across 60 tasks and 3 conditions).
+  2. Mapped relational schema & future support: Associated `replicate_index` with `experimental_runs.run_number` (Phase 3 schema); detailed duplicate prevention via composite unique index `ix_runs_task_condition_runnum`; identified future schema support (manifest table / materialized generator).
+  3. Defined schedule manifest design: Formulated schedule manifest $\mathcal{M}_{\text{scheduled}}$ enabling outer-join identification of all scheduled repetitions, including those with no execution record.
+  4. Corrected outcome classification into 5 lifecycle states: `UNOBSERVED`, `IN_PROGRESS`, `INDETERMINATE`, `SUCCESS`, and `FAILED`.
+  5. Defined `IN_PROGRESS` treatment before and after batch finalization:
+     - Before finalization: `IN_PROGRESS` runs are tracked under active counter $N_{\text{in\_progress}}$ and never conflated with unobserved runs.
+     - At finalization boundary: Any run remaining non-terminal transitions to `ABANDONED_AT_FINALIZATION` with reason `ABANDONED_EXECUTION_UNRESOLVED_AT_FINALIZATION` under $N_{\text{unobserved}}$ ($N_{\text{unobserved\_abandoned}}$) without misattribution as an agent failure.
+  6. Post-finalization accounting identity: Applied strictly post-finalization when $N_{\text{in\_progress}} = 0$:
+     $$N_{\text{scheduled\_runs}} = N_{\text{successful}} + N_{\text{failed}} + N_{\text{indeterminate}} + N_{\text{unobserved}}$$
+  7. Preserved all research metrics: $R=3$, 540 scheduled runs, TSR over evaluable runs, Evaluation Coverage over scheduled runs, frozen thresholds ($\tau_{\text{rules}}=0.85, \tau_{\text{qual}}=0.70$), and rubric weights ($0.35, 0.25, 0.20, 0.20$).
+  8. Synchronized components: Updated Section 3.6 aggregator fields (`in_progress_count`), Section 8 testing strategy, Section 11 `TaskConditionSummary` DTO, and Section 12 implementation sequence.
+- **Verification:** Ran `git diff --check`, confirmed zero syntax or merge errors, preserved commit baseline `1b7c1ae` and Phase 4 checkpoint `2bd2de5`. No application code, migrations, or dependencies modified.
+
+
+## AETHER-20261101-023: Phase 5 Evaluation Engine Architecture - Final Lifecycle Accounting Correction (R7)
+- **Task:** Task 5.1 architecture final lifecycle accounting correction (R7) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Corrected abandoned-run classification: Separated N_abandoned from N_unobserved, eliminating the contradiction of classifying runs with existing execution records as unobserved.
+  2. Established five mutually exclusive final accounting categories:
+     - SUCCESS: Definitive task success (S_task = 1).
+     - FAILED: Definitive task failure (S_task = 0).
+     - INDETERMINATE: Execution exists and finalized, but required evaluation data is unavailable (S_task = null).
+     - UNOBSERVED: No execution record exists for the scheduled repetition at batch finalization (N_unobserved).
+     - ABANDONED: Execution record exists but remains unresolved at the defined finalization boundary (N_abandoned).
+  3. Formulated final accounting identity:
+     N_scheduled_runs = N_successful + N_failed + N_indeterminate + N_unobserved + N_abandoned
+     Applied strictly post-finalization when N_in_progress = 0.
+  4. Defined batch-finalization boundary:
+     - Specified explicit trigger events (orchestrator sweep completion, operator CLI/API call, or documented execution window expiration) with no arbitrary timeout durations.
+     - Specified active execution check via PostgreSQL query on non-terminal status ('PENDING', 'RUNNING').
+     - Clarified distinction between legitimate ongoing execution (pre-finalization IN_PROGRESS) and abandoned execution (post-finalization ABANDONED).
+     - Documented audit recording of finalization timestamp, trigger event, and operator/orchestrator identity with reason ABANDONED_EXECUTION_UNRESOLVED_AT_FINALIZATION.
+     - Enforced mutual exclusivity: runs cannot be counted as both IN_PROGRESS and ABANDONED.
+     - Reaffirmed that neither unobserved nor abandoned runs may be silently counted as agent failures.
+  5. Preserved research metrics and zero-denominator safety:
+     - N_evaluable = N_successful + N_failed.
+     - TSR = N_successful / N_evaluable * 100% (null / N/A if N_evaluable = 0).
+     - Evaluation Coverage = N_evaluable / N_scheduled_runs * 100% (null / N/A if N_scheduled_runs = 0).
+     - Both N_unobserved and N_abandoned reduce Evaluation Coverage through the frozen N_scheduled_runs denominator without distorting TSR.
+     - Preserved frozen thresholds (tau_rules = 0.85, tau_qual = 0.70) and rubric weights (0.35, 0.25, 0.20, 0.20).
+  6. Aligned downstream components: Updated Section 3.6 Aggregator fields (observed_repetitions, unobserved_runs_count, abandoned_runs_count, batch_finalized), Section 8 Testing Strategy, and Section 11 TaskConditionSummary DTO.
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 1b7c1ae and Phase 4 checkpoint 2bd2de5. No application code, migrations, or dependencies modified.
+
+
+## AETHER-20261101-024: Phase 5 Evaluation Engine Architecture - Final Consistency Correction (R8)
+- **Task:** Task 5.1 architecture final consistency correction (R8) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Specified concurrency-safe batch finalization:
+     - Documented transactional safety using PostgreSQL row-level locking (SELECT ... FOR UPDATE) and conditional atomic updates with expected prior states (WHERE status IN ('PENDING', 'RUNNING')).
+     - Specified race-free handling of concurrent worker pipeline completions: if a worker commits terminal status prior to finalization lock, the finalizer leaves it untouched; if finalization commits first, late worker completion is rejected and audited.
+     - Guaranteed that every scheduled repetition resolves to exactly one final accounting category.
+     - Documented preservation of finalization audit metadata (timestamp, trigger event, operator/orchestrator identity) without introducing arbitrary timeout durations.
+  2. Corrected TaskConditionSummary DTO batch_finalized default:
+     - Changed default from True to batch_finalized: bool = False.
+     - Documented that batch_finalized must be explicitly populated from authoritative batch state; missing state cannot silently imply finalization.
+     - Explicitly specified that final accounting and evaluation coverage are treated as non-final while the batch remains open (batch_finalized is False).
+     - Aligned Section 3.6 Aggregator computed fields, Section 8 Testing Strategy, and Section 11 DTO.
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 1b7c1ae and Phase 4 checkpoint 2bd2de5. No application code, migrations, or dependencies modified.
+
+
+## AETHER-20261101-025: Phase 5 Evaluation Engine Architecture - Final Batch-Level Concurrency Correction (R9)
+- **Task:** Task 5.1 architecture final batch-level concurrency correction (R9) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Documented batch-level serialization protocol preventing execution creation from racing with finalization:
+     - Established authoritative batch lifecycle states: OPEN (dispatchable), FINALIZING (dispatch frozen), FINALIZED (closed & immutable), and FAILED_FINALIZATION (rollback state).
+     - Specified two-tier concurrency control: Tier 1 acquires an exclusive batch-level lock (SELECT ... FOR UPDATE or atomic CAS) transitioning OPEN -> FINALIZING, freezing all dispatch; Tier 2 reconciles already-created active runs using R8 row locks or conditional updates.
+     - Coordinated execution dispatch: run creation requires verifying parent batch is OPEN under shared lock (FOR SHARE); creation requests for batches in FINALIZING or FINALIZED are rejected (409 Conflict), preventing new runs from being inserted for previously absent scheduled repetitions.
+  2. Specified schedule manifest reconciliation post-dispatch-freeze:
+     - Manifest diff against M_scheduled (N=540) occurs strictly after dispatch has been frozen and active runs reconciled.
+     - Missing records become UNOBSERVED; existing unresolved records become ABANDONED; terminal records retain evaluated categories (SUCCESS, FAILED, INDETERMINATE).
+  3. Defined atomic accounting validation, transition to FINALIZED, and rollback semantics:
+     - Validates 5-state accounting identity before transaction commit; fails atomically if discrepancy occurs.
+     - Transitions batch to FINALIZED only after reconciliation, accounting validation, and audit persistence succeed.
+     - Rollback on failure: entire transaction rolls back, batch reverts to OPEN, and partially finalized batches are never reported as finalized (batch_finalized remains False).
+  4. Preserved R8 worker-completion race handling, all five final accounting categories, research metrics, thresholds, and rubric weights.
+  5. Documented future schema support for experiment_batches table and batch_id foreign key on experimental_runs (Section 3.5, Section 8, Section 12).
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 1b7c1ae and Phase 4 checkpoint 2bd2de5. No application code, migrations, or dependencies modified.
+
+
+## AETHER-20261101-026: Phase 5 Evaluation Engine Architecture - Final Rollback Semantics Clarification (R10)
+- **Task:** Task 5.1 architecture final rollback semantics clarification (R10) following independent review.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Clarified failed batch finalization default contract:
+     - Finalization executes within a single atomic database transaction.
+     - If any reconciliation, accounting validation, audit-persistence, or database operation fails, the transaction rolls back completely (ROLLBACK).
+     - Removed contradictory FAILED_FINALIZATION status from the rolled-back transaction state machine; upon rollback, all changes revert and the batch remains in OPEN status (never FINALIZED).
+     - Specified that failed attempts may be recorded separately via an independently committed audit/error record (in an autonomous logging transaction) without implying that the failed finalization transaction committed.
+     - Enabled safe, idempotent retries because no partial finalization state persists.
+     - Reaffirmed that FINALIZED is established strictly and solely by a successful commit containing completed reconciliation, validated 5-state accounting, required audit data, and final batch-state transition.
+  2. Preserved all existing R9 batch-level serialization, row-level locking, schedule manifest diffing, five final accounting categories, frozen research metrics, thresholds, and rubric weights.
+  3. Updated Section 3.5 state machine and rollback subsections, Section 8 Testing Strategy, and future schema support.
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 1b7c1ae and Phase 4 checkpoint 2bd2de5. No application code, migrations, or dependencies modified.
+
+
+## AETHER-20261101-027: Phase 5 Evaluation Engine Architecture - Final Acceptance and Documentation Reconciliation
+- **Task:** Task 5.1 final acceptance and documentation reconciliation following whole-document consistency audit.
+- **Changes applied to** `docs/15_PHASE_5_EVALUATION_ENGINE_ARCHITECTURE.md`:
+  1. Reconciled Section 10 database audit classification table: explicitly added planned table `experiment_batches` (with status IN ('OPEN', 'FINALIZING', 'FINALIZED')) and planned foreign key column `batch_id` on `experimental_runs`.
+  2. Corrected Section 12 implementation sequence numbering: eliminated duplicate item 4, restoring strict sequential list (items 1 through 13).
+  3. Re-verified batch lifecycle consistency: confirmed authoritative batch lifecycle states (OPEN, FINALIZING, FINALIZED), complete atomic rollback on failure leaving batch OPEN for retry, and failure logging via independent audit/error records without persistent FAILED_FINALIZATION state.
+  4. Confirmed zero blockers remain: all 13 sections internally consistent, Group A/B/C isolation preserved, all metrics, formulas, thresholds, rubric weights, and experimental sample sizes (540 runs) intact.
+- **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 1b7c1ae and Phase 4 checkpoint 2bd2de5. No application code, migrations, or dependencies modified.
