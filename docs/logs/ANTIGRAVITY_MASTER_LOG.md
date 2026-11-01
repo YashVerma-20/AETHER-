@@ -1358,3 +1358,44 @@ Wait for explicit user authorization before starting Phase 5 implementation.
      - Documented operational precautions: setting `SET lock_timeout = '5s'` before DDL execution to fail fast rather than backlog connections, migrating during low-activity maintenance windows, and verifying lock release.
   4. Updated deliverables: `docs/16_PHASE_5_TEST_STRATEGY.md`, `docs/17_PHASE_5_MIGRATION_IMPLEMENTATION_PLAN.md`, and `docs/18_PHASE_5_IMPLEMENTATION_READINESS.md`.
 - **Verification:** Ran git diff --check, confirmed zero syntax or merge errors, preserved commit baseline 793ae78. No application code, database migrations, dependencies, or database records were modified or executed.
+
+
+## AETHER-20261102-030: Phase 5 Task 5.3 - Test Infrastructure, Mock Fixtures & Core Pure Evaluator Modules
+- **Task:** Task 5.3 Test Infrastructure, Mock Fixtures & Core Pure Evaluator Modules.
+- **Activity & Implementation Summary:**
+  1. **Core Pure Evaluator Modules Implemented in `backend/evaluation/`:**
+     - `constraints.py`: Deterministic Constraint Evaluator (Metric M-02: C_rules). Supports word/sentence counts, required/forbidden keywords, valid JSON, and Python AST parsing with line-level syntax diagnostics. Missing output yields C_rules = 0.0.
+     - `rubric.py`: Rubric Quality Evaluator (Metric M-04: Q_out). Enforces frozen weights (0.35, 0.25, 0.20, 0.20) and discrete anchors {0.00, 0.25, 0.50, 0.75, 1.00}. Enforces null propagation without silent weight renormalization when any dimension is missing. Rejects off-anchor and out-of-range floats with ValueError. Requires evaluator_id for HUMAN/ADJUDICATED reviews.
+     - `metrics.py`: Pure Telemetry & Efficiency Calculator. Implements M-01 (pipeline completion), M-05 (wall-clock latency with 180s timeout cap), M-06 (cumulative token consumption distinguishing genuine zero counts from incomplete telemetry), M-08a/b (agent role utilization ratio and invocation counts), M-07b (baseline-normalized efficiency index J_eff capped at 10.0), and M-07a (3D Pareto dominance relation).
+     - `synthesizer.py`: Task Success Synthesizer (Metric M-03: S_task). Pure ternary operational gate in {1, 0, null} implementing the Run-Level Outcome Matrix: FAILED_PIPELINE_TERMINATION, INDETERMINATE_MISSING_CONSTRAINT_EVALUATION, FAILED_DETERMINISTIC_CONSTRAINTS, INDETERMINATE_MISSING_QUALITY_EVALUATION, FAILED_OUTPUT_QUALITY, and PASSED. Enforces that UNOBSERVED and ABANDONED replicates receive S_task = null and are never penalized as agent failures.
+     - `mock_judge.py`: Deterministic Mock LLM Judge for unit testing with preset scores, controlled failures, malformed JSON simulation, and missing dimensions.
+  2. **Test Infrastructure & Fixtures:**
+     - Created `backend/tests/fixtures/synthetic_evaluation_fixtures.py` providing in-memory synthetic runs, agent execution records (complete linear, adaptive, missing tokens, zero tokens, repeated nodes), task metadata, and test output strings.
+  3. **Automated Verification:**
+     - Created `backend/tests/test_evaluation_unit.py` with 34 deterministic unit tests across all evaluator categories.
+     - Executed full test suite: 34 new unit tests + 18 existing regression tests = 52 tests passed in 1.34s with zero failures, zero errors, and zero regressions.
+  4. **Deliverable Authored:**
+     - Created `docs/19_PHASE_5_CORE_EVALUATOR_IMPLEMENTATION.md` detailing architecture, data flow, metric mapping, test results, and deferred dependencies.
+  5. **Scope & Research Integrity:**
+     - Zero database writes performed during evaluation tests.
+     - Zero Alembic migrations created or applied.
+     - Zero live Ollama or paid LLM inference calls made.
+     - Frozen specifications in Documents 12-18 remain completely untouched.
+- **Verification:** Ran git diff --check, verified clean diffs, preserved commit baseline af35b08. No database schema changes, migrations, or unauthorized files created.
+
+
+## AETHER-20261102-031: Phase 5 Task 5.3 - Final Corrections and Acceptance Preparation
+- **Task:** Task 5.3 final corrections following independent implementation audit.
+- **Activity & Implementation Summary:**
+  1. **M-07 Scope Clarification in `docs/19_PHASE_5_CORE_EVALUATOR_IMPLEMENTATION.md`:**
+     - Retained `calculate_efficiency_index` (M-07b) and `evaluate_pareto_dominance` (M-07a) as pure mathematical utilities adhering strictly to Document 13 §5 formulas and the authorized 10.0 cap.
+     - Documented that operational invocation on task-level cell aggregates is deferred to Task 5.4 (`aggregator.py`). Task 5.3 does not generate final experimental Pareto frontiers.
+  2. **Added Missing Unit Tests in `backend/tests/test_evaluation_unit.py`:**
+     - `test_multiple_simultaneous_violations`: 4 rules with 3 failing (word count, forbidden terms, required section) yielding score 0.25 and retaining all 3 diagnostic failure reasons.
+     - `test_mock_judge_malformed_response`: verifies `MockLLMJudge(simulate_malformed=True)` sets `is_malformed = True`, returns unparseable string, and executes with zero network requests.
+     - Expanded unit test suite from 34 to 36 tests; 100% passing in 0.21s.
+  3. **Database Isolation Documentation Correction:**
+     - Corrected Document 19 to explicitly distinguish pure Task 5.3 unit tests (zero database operations) from legacy Phase 3/4 regression tests (connect to live development `aether_db` on port 5433).
+     - Documented that development database `aether_db` contains test-related records (two `TEST_GRP_*` conditions, 5 tasks, 5 runs, 8 agent executions, 5 measurements, 5 decisions, 4 explanations), but exact origin and attribution cannot be established because no before-and-after snapshot is available; confirmed zero destructive operations performed.
+     - Recorded formal Task 5.4 requirements: establish a dedicated test database (or transactional rollback fixture), verify database connection targets prior to running integration tests, and fail closed if pointing unexpectedly to the development database.
+  4. **Verification:** Ran `pytest backend/tests/test_evaluation_unit.py -v` (36/36 passed in 0.21s). Preserved historical regression results (7/7 Phase 3, 11/11 Phase 4). Ran `git diff --check`, confirmed Documents 12-18 untouched, and verified Git baseline `af35b08`. No commits, pushes, migrations, or database writes performed.

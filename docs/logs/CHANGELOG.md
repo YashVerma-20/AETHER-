@@ -246,3 +246,21 @@ work-session history belongs in `ANTIGRAVITY_MASTER_LOG.md`.
 - Corrected PostgreSQL 17 DDL locking language for `rubric_relevance` addition to document `AccessExclusiveLock` metadata lock and require `SET lock_timeout = '5s'` operational guard.
 - Updated `docs/16_PHASE_5_TEST_STRATEGY.md`, `docs/17_PHASE_5_MIGRATION_IMPLEMENTATION_PLAN.md`, and `docs/18_PHASE_5_IMPLEMENTATION_READINESS.md`.
 - No application code, database migrations, dependencies, or database records modified.
+
+### 2026-11-02 — Phase 5 Task 5.3 Core Pure Evaluator Modules & Test Infrastructure
+- Implemented pure evaluation package `backend/evaluation/` with zero database or network dependencies:
+  - `constraints.py`: Deterministic constraint evaluator (M-02) supporting AST, JSON, word limits, and section requirements.
+  - `rubric.py`: Rubric quality evaluator (M-04) with frozen weights (0.35, 0.25, 0.20, 0.20), discrete anchors, and null propagation.
+  - `metrics.py`: Telemetry calculator for M-01, M-05, M-06, M-07a/b, and M-08a/b with safe null and zero-denominator handling.
+  - `synthesizer.py`: Task success synthesizer (M-03) implementing ternary operational gate S_task in {1, 0, null} and outcome matrix.
+  - `mock_judge.py`: Deterministic mock judge utility for repeatable unit tests.
+- Implemented synthetic test fixtures in `backend/tests/fixtures/synthetic_evaluation_fixtures.py`.
+- Implemented 34 pure unit tests in `backend/tests/test_evaluation_unit.py`; 100% passing alongside all 18 existing regression tests (52 total passing in 1.34s).
+- Authored deliverable `docs/19_PHASE_5_CORE_EVALUATOR_IMPLEMENTATION.md`.
+- No database migrations, live model execution, or API changes performed.
+
+### 2026-11-02 — Phase 5 Task 5.3 Final Corrections & Acceptance Preparation
+- Clarified M-07 scope in `docs/19_PHASE_5_CORE_EVALUATOR_IMPLEMENTATION.md`: confirmed formulas, dimensions, and 10.0 cap; documented that operational execution on cell aggregates is deferred to Task 5.4.
+- Added 2 unit tests in `backend/tests/test_evaluation_unit.py`: `test_multiple_simultaneous_violations` and `test_mock_judge_malformed_response` (total: 36 unit tests, 100% passing in 0.21s).
+- Corrected database isolation documentation in Document 19, distinguishing pure unit tests from legacy live-DB tests, and recorded Task 5.4 dedicated test database requirements.
+- Confirmed Documents 12–18 remain untouched; Git baseline `af35b0889adc4c10bef42186d89c5f4f94bb3469` preserved.
