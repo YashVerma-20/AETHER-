@@ -276,6 +276,47 @@ This analysis covers deep learning acceleration across specialized hardware.
         assert res.total_rules == 0
         assert res.all_passed is True
 
+    def test_unsupported_or_unknown_constraint_key_fails(self):
+        """Unsupported or resource constraint keys must FAIL and not receive automatic pass."""
+        constraints = {
+            "max_words": 100,
+            "max_latency_ms": 120000,  # Resource budget accidentally in text constraints
+            "custom_unknown_key": "arbitrary_val",
+        }
+        res = evaluate_deterministic_constraints(SYNTHETIC_OUTPUT_VALID, constraints)
+        assert res.total_rules == 3
+        # max_words passes; the other two must fail
+        assert res.passed_rules == 1
+        assert res.constraint_score == round(1 / 3, 6)
+        assert res.all_passed is False
+        assert res.rule_results["max_words"] is True
+        assert res.rule_results["max_latency_ms"] is False
+        assert res.rule_results["custom_unknown_key"] is False
+        assert any("max_latency_ms" in r for r in res.diagnostic_reasons)
+        assert any("custom_unknown_key" in r for r in res.diagnostic_reasons)
+
+    def test_supported_textual_constraints_constant(self):
+        """Verify the canonical set of supported M-02 textual constraint keys."""
+        from backend.evaluation.constraints import SUPPORTED_TEXTUAL_CONSTRAINT_KEYS
+        expected_keys = {
+            "max_words",
+            "min_words",
+            "max_sentences",
+            "min_sentences",
+            "forbidden_terms",
+            "forbidden_keywords",
+            "required_sections",
+            "required_keywords",
+            "required_terms",
+            "valid_json",
+            "require_json",
+            "valid_python",
+            "python_ast",
+            "require_python",
+            "regex_patterns",
+        }
+        assert SUPPORTED_TEXTUAL_CONSTRAINT_KEYS == expected_keys
+
 
 # ==============================================================================
 # GROUP 3: TELEMETRY & EFFICIENCY CALCULATOR TESTS (Metrics M-01, M-05, M-06, etc.)

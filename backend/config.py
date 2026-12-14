@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     DB_NAME: str = "aether_db"
     DATABASE_URL: str = ""
 
+    # Dedicated Test Database (Isolated from aether_db)
+    TEST_DB_NAME: str = "aether_test_db"
+    TEST_DATABASE_URL: str = ""
+
     # Hardware-conscious connection pooling
     DB_POOL_SIZE: int = 5
     DB_MAX_OVERFLOW: int = 5
@@ -34,6 +38,7 @@ class Settings(BaseSettings):
     # Local LLM Runtime
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "qwen2.5:7b"
+    OLLAMA_TIMEOUT: float = 180.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

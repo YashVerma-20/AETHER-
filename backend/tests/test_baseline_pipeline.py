@@ -18,7 +18,11 @@ import uuid
 import pytest
 from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from sqlalchemy.engine import Engine
 
+from backend.evaluation.finalizer import create_experiment_batch
 from backend.main import app
 from backend.database import get_db
 from backend.models import (
@@ -29,6 +33,7 @@ from backend.models import (
     PerformanceMeasurement,
     TeamSelectionDecision,
     DecisionExplanation,
+    EvaluationResult,
 )
 from backend.agents.schemas import (
     ResearcherOutput,
@@ -241,21 +246,21 @@ def test_workflow_node_timeout_handling():
 
 # --- 7. API Request Validation Tests ---
 
-def test_api_request_validation():
+def test_api_request_validation(test_client: TestClient):
     """Verify input validation rules on POST /api/tasks/execute."""
     # Prompt too short
-    resp_short = client.post("/api/tasks/execute", json={"prompt": "Hi"})
+    resp_short = test_client.post("/api/tasks/execute", json={"prompt": "Hi"})
     assert resp_short.status_code == 422
 
     # Complexity out of bounds (must be 1-3)
-    resp_comp = client.post("/api/tasks/execute", json={"prompt": "Valid prompt text", "complexity_level": 5})
+    resp_comp = test_client.post("/api/tasks/execute", json={"prompt": "Valid prompt text", "complexity_level": 5})
     assert resp_comp.status_code == 422
 
 
 # --- 8. API Execution and Response Verification with Mocked Pipeline ---
 
 @patch("backend.routes.tasks.BaselineWorkflow")
-def test_api_execute_task_endpoint_success(mock_wf_cls):
+def test_api_execute_task_endpoint_success(mock_wf_cls, test_client: TestClient):
     """Verify POST /api/tasks/execute returns complete structured response and measurements."""
     mock_instance = MagicMock()
     mock_instance.run.return_value = {
@@ -312,12 +317,12 @@ def test_api_execute_task_endpoint_success(mock_wf_cls):
         "complexity_level": 1,
         "persist_to_db": False,
     }
-    response = client.post("/api/tasks/execute", json=payload)
+    response = test_client.post("/api/tasks/execute", json=payload)
     assert response.status_code == 200
     data = response.json()
 
     assert data["status"] == "COMPLETED"
-    assert data["condition_id"] == "GROUP_A"
+    assert data["condition_id"] == "CUSTOM"
     assert data["total_wall_clock_ms"] >= 0
     assert data["total_tokens"] == (100 + 50 + 150 + 70 + 200 + 100 + 250 + 40)
     assert data["final_output"] == "Final deliverable text from writer."
@@ -328,7 +333,7 @@ def test_api_execute_task_endpoint_success(mock_wf_cls):
 # --- 9. Database Persistence & Relational Integrity Tests ---
 
 @patch("backend.routes.tasks.BaselineWorkflow")
-def test_api_database_persistence_integrity(mock_wf_cls):
+def test_api_database_persistence_integrity(mock_wf_cls, test_client: TestClient, test_db_session: Session):
     """Verify that execution records are fully persisted across all 8 related database tables."""
     test_key = f"DB-TEST-{uuid.uuid4().hex[:6]}"
     mock_instance = MagicMock()
@@ -382,69 +387,90 @@ def test_api_database_persistence_integrity(mock_wf_cls):
     }
     mock_wf_cls.return_value = mock_instance
 
+    # Pre-register benchmark task and batch for controlled Group A execution
+    bench_task = Task(
+        task_key=test_key,
+        title="Database Persistence Test",
+        prompt="Evaluate PostgreSQL persistence for Group A pipeline.",
+        category="ANALYSIS",
+        complexity_level=2,
+        protocol_split="CALIBRATION",
+    )
+    test_db_session.add(bench_task)
+    batch = create_experiment_batch(
+        test_db_session,
+        name="Batch-Persistence-Test",
+        audit_metadata={"condition_id": "GROUP_A"},
+    )
+    test_db_session.commit()
+
     payload = {
         "task_key": test_key,
-        "title": "Database Persistence Test",
-        "prompt": "Evaluate PostgreSQL persistence for Group A pipeline.",
-        "category": "ANALYSIS",
-        "complexity_level": 2,
+        "batch_id": str(batch.id),
+        "condition_id": "GROUP_A",
         "persist_to_db": True,
     }
-    response = client.post("/api/tasks/execute", json=payload)
+    response = test_client.post("/api/tasks/execute", json=payload)
     assert response.status_code == 200
     data = response.json()
 
     assert data["task_id"] is not None
     assert data["run_id"] is not None
 
-    # Inspect PostgreSQL directly via session
-    gen = get_db()
-    db = next(gen)
-    try:
-        run = db.query(ExperimentalRun).filter_by(id=data["run_id"]).first()
-        assert run is not None
-        assert run.task.task_key == test_key
-        assert run.condition_id == "GROUP_A"
-        assert run.status == "COMPLETED"
-        assert run.model_id == "qwen2.5:7b"
-        assert run.final_output == "Persisted deliverable text."
+    # Inspect isolated test database directly via test_db_session
+    db = test_db_session
+    run = db.query(ExperimentalRun).filter_by(id=data["run_id"]).first()
+    assert run is not None
+    assert run.task.task_key == test_key
+    assert run.condition_id == "GROUP_A"
+    assert run.status == "COMPLETED"
+    assert run.model_id == "qwen2.5:7b"
+    assert run.final_output == "Persisted deliverable text."
 
-        # Verify agent execution traces
-        assert len(run.agent_executions) == 4
-        agent_names = [a.agent_name for a in run.agent_executions]
-        assert agent_names == ["Researcher", "Analyst", "Writer", "Reviewer"]
+    # Verify agent execution traces
+    assert len(run.agent_executions) == 4
+    agent_names = [a.agent_name for a in run.agent_executions]
+    assert agent_names == ["Researcher", "Analyst", "Writer", "Reviewer"]
 
-        # Verify performance measurement
-        pm = run.performance_measurement
-        assert pm is not None
-        assert pm.wall_clock_ms >= 0
-        assert pm.constraint_success is True
-        assert pm.rubric_correctness == 0.92
+    # Verify performance measurement
+    pm = run.performance_measurement
+    assert pm is not None
+    assert pm.wall_clock_ms >= 0
+    assert pm.constraint_success is True
+    assert pm.rubric_correctness == 0.92
 
-        # Verify decision and explanation
-        assert run.decision is not None
-        assert run.decision.selected_topology == ["Researcher", "Analyst", "Writer", "Reviewer"]
-        assert run.decision.explanation.rule_rationale == "Fixed baseline invariant."
+    # Verify decision and explanation
+    assert run.decision is not None
+    assert run.decision.selected_topology == ["Researcher", "Analyst", "Writer", "Reviewer"]
+    assert run.decision.explanation.rule_rationale == "Fixed baseline invariant."
 
-        # Cleanup test run and task
-        db.delete(run.task)
-        db.commit()
-    finally:
-        try:
-            next(gen)
-        except StopIteration:
-            pass
+    # Cleanup test run and task within savepoint
+    db.query(EvaluationResult).filter_by(run_id=run.id).delete()
+    db.delete(run.task)
+    db.commit()
 
 
 # --- 10. Regression Check for Phase 3 Health Endpoints ---
 
-def test_phase3_health_endpoints_regression():
+def test_phase3_health_endpoints_regression(test_client: TestClient, monkeypatch, test_db_engine: Engine):
     """Ensure GET /health and GET /health/database remain functional and unregressed."""
-    res_app = client.get("/health")
+    res_app = test_client.get("/health")
     assert res_app.status_code == 200
     assert res_app.json()["status"] == "ok"
 
-    res_db = client.get("/health/database")
+    def test_db_health():
+        with test_db_engine.connect() as conn:
+            result = conn.execute(text("SELECT 1 AS is_alive, version();")).mappings().first()
+            return {
+                "status": "healthy",
+                "connected": True,
+                "version": result["version"],
+                "database": "aether_test_db",
+                "port": 5433,
+            }
+
+    monkeypatch.setattr("backend.routes.health.check_database_connection", test_db_health)
+    res_db = test_client.get("/health/database")
     assert res_db.status_code == 200
     assert res_db.json()["status"] == "healthy"
     assert res_db.json()["connected"] is True

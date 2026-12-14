@@ -9,7 +9,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.config import get_settings
 from backend.routes.health import router as health_router
-from backend.routes.tasks import router as tasks_router
+from backend.routes.tasks import router as tasks_router, benchmark_router
+from backend.routes.runs import router as runs_router
+from backend.routes.batches import router as batches_router
+from backend.routes.metrics import router as metrics_router
+from backend.routes.history import router as history_router
+from backend.routes.system import router as system_router
+from backend.routes.events import router as events_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,3 +55,16 @@ app.add_middleware(
 # Register routes
 app.include_router(health_router)
 app.include_router(tasks_router)
+app.include_router(benchmark_router)
+app.include_router(runs_router)
+app.include_router(batches_router)
+app.include_router(metrics_router)
+app.include_router(history_router)
+app.include_router(system_router)
+app.include_router(events_router)
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, reload=True)
+

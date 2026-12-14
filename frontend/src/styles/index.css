@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- AETHER tokens (mirrors tailwind.config.ts) ---------- */
+:root {
+  color-scheme: dark;
+  --bone: #e8e4da;
+  --slateblue: #8fa3b8;
+  --brass: #c9a86a;
+  --ink-950: #07090d;
+  --ink-900: #0b0e13;
+  --ink-850: #10131a;
+  --text-muted: #8d939e;
+  --line: rgba(232, 228, 218, 0.1);
+  --line-strong: rgba(232, 228, 218, 0.2);
+  /* Glass levels: chrome is most translucent, data is near-opaque */
+  --glass-chrome: rgba(16, 19, 26, 0.55);
+  --glass-panel: rgba(16, 19, 26, 0.7);
+  --surface-data: rgba(13, 16, 22, 0.92);
+  /* Group encoding: colour + line pattern (never colour alone) */
+  --group-a: #8fa3b8;
+  --group-b: #e8e4da;
+  --group-c: #c9a86a;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-ink-950 font-sans text-bone antialiased;
+    min-height: 100vh;
+  }
+  ::selection { background: rgba(201, 168, 106, 0.35); color: #fff; }
+  :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 6px; }
+  h1, h2, h3 { font-weight: 500; }
+}
+
+@layer components {
+  .glass-chrome {
+    background: var(--glass-chrome);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(22px) saturate(125%);
+    -webkit-backdrop-filter: blur(22px) saturate(125%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 48px -28px rgba(0, 0, 0, 0.75);
+  }
+  .glass-panel {
+    background: var(--glass-panel);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(14px) saturate(120%);
+    -webkit-backdrop-filter: blur(14px) saturate(120%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 20px 40px -28px rgba(0, 0, 0, 0.7);
+  }
+  .surface-data {
+    background: var(--surface-data);
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+  .text-muted { color: var(--text-muted); }
+  .hairline { border-color: var(--line); }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+  .scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* Ambient light behind glass — static, low intensity */
+.ambient::before,
+.ambient::after {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 9999px;
+  filter: blur(110px);
+}
+.ambient::before { width: 42vw; height: 42vw; left: -12vw; top: -14vw; background: rgba(143, 163, 184, 0.16); }
+.ambient::after { width: 34vw; height: 34vw; right: -10vw; bottom: -12vw; background: rgba(201, 168, 106, 0.1); }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.flow-dash { stroke-dasharray: 5 7; animation: flow 1.4s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -24; } }

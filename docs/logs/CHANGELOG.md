@@ -264,3 +264,483 @@ work-session history belongs in `ANTIGRAVITY_MASTER_LOG.md`.
 - Added 2 unit tests in `backend/tests/test_evaluation_unit.py`: `test_multiple_simultaneous_violations` and `test_mock_judge_malformed_response` (total: 36 unit tests, 100% passing in 0.21s).
 - Corrected database isolation documentation in Document 19, distinguishing pure unit tests from legacy live-DB tests, and recorded Task 5.4 dedicated test database requirements.
 - Confirmed Documents 12–18 remain untouched; Git baseline `af35b0889adc4c10bef42186d89c5f4f94bb3469` preserved.
+
+
+## [Unreleased] - 2026-11-06 - Phase 7.4: Execution Feedback Integration
+
+### Added
+- Dynamic Execution Feedback Integration Framework (`backend/evaluation/feedback_integration.py`, `backend/routes/tasks.py`, `backend/evaluation/__init__.py`):
+  - Completed the closed AETHER loop: $\text{Evaluate} \to \text{Remember} \to \text{Adapt} \to \text{Collaborate} \to \text{Evaluate}$.
+  - Data contracts: Defined `ExecutionFeedback`, `FeedbackValidationResult`, and `FeedbackIntegrationResult`.
+  - Seven Mandatory Feedback Admission Gates:
+    1. `GATE_1_GROUP_C_ONLY`: Group C dynamic adaptive condition only (Groups A and B rejected).
+    2. `GATE_2_CALIBRATION_ONLY`: Calibration split (Tasks 1–40) only (held-out tasks 41–60 and custom tasks rejected).
+    3. `GATE_3_AUTOMATED_ONLY`: Automated execution mode only.
+    4. `GATE_4_EVALUATOR_STATUS_SUCCESS`: Phase 5 evaluation status must be `SUCCESS`; failed evaluation runs rejected; runs with `task_success == False` admitted under successful evaluation.
+    5. `GATE_5_COMPLETE_TELEMETRY`: Positive latency ($\text{latency\_ms} > 0$), consistent prompt + completion token sum when present, missing tokens preserved as `None` without fabrication.
+    6. `GATE_6_TASK_AND_TOPOLOGY_VALID`: Valid task foreign key with chronology index $k \in [1, 40]$; resolvable topology from decision or node traces.
+    7. `GATE_7_UNIQUE_RUN_ID`: Protection against duplicate run admissions; unique constraint enforcement.
+  - Prequential Protocol Enforcement: Sequential snapshot generation ($S_{k-1} \to S_k$), shared identical snapshot view across repetitions 1, 2, and 3 of each calibration task, and strictly frozen snapshot ($S_{40}$) across all held-out tasks.
+  - Telemetry Integration: Ingestion and preservation of Phase 7.2 collaboration traces (handoff acceptance ratios, schema validation) and Phase 7.3 retry/recovery telemetry (attempt counts, recovery flags).
+  - Transaction Safety & Idempotency: Atomic commits with automatic session rollback on failure; idempotent rejection of duplicate `run_id` submissions.
+- Dedicated 20-Test Feedback Integration Test Suite (`backend/tests/test_execution_feedback_integration.py`):
+  - Validated all 7 admission gates, prequential snapshot update timing, repetition snapshot consistency, held-out frozen snapshot integrity, database rollback, retry and handoff retention, and end-to-end task execution route integration.
+- Architectural Deliverable Document:
+  - Authored `docs/57_PHASE_7_EXECUTION_FEEDBACK_INTEGRATION.md`.
+
+### Verified
+- Focused feedback integration test suite: 20 passed, 0 failed in 0.58s.
+- Full backend regression test suite: 458 passed, 0 failed in 3.60s.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+
+
+## [Unreleased] - 2026-11-06 - Phase 7.4.2: Metric-Specific Admission & Repetition Barrier Audit
+
+### Added
+- Metric-Specific Evidence Admission Architecture:
+  - Decoupled overall run eligibility from token-cost measurement availability at Gate 5 across `backend/evaluation/feedback_integration.py`, `backend/evaluation/historical_worker.py`, and `backend/routing/adaptive_selector.py`.
+  - Runs with valid Group C calibration provenance, automated execution, evaluator status `SUCCESS`, valid task/topology attribution, and positive latency retain valid task success and latency evidence in empirical historical distributions.
+  - Metric M-06 (`mean_tokens`): strictly complete prompt and completion measurements contribute to token cost. Incomplete or partial token observations are marked `PARTIAL`/`UNMEASURED` and excluded from `mean_tokens` (`mean_tokens = None`). Missing values are never converted to zero.
+  - Cost Sampling Fallback: Selector sampling (`sample_cost_posterior_mean`) falls back to unobserved prior ($1500.0$) when mean is None, never interpreting missing tokens as zero cost.
+- Exact Three-Repetition Completion Barrier:
+  - Repetitions 1 and 2 return `PENDING_BARRIER` with zero store updates.
+  - Exactly 3 completed, valid repetitions finalize the barrier atomically (`ACCEPTED`, `sample_count = 3`).
+  - Overflow repetitions ($>3$) are quarantined and rejected with `REPETITION_BARRIER_OVERFLOW`.
+  - Duplicate run IDs rejected with `GATE_7_DUPLICATE_PREVENTION`.
+  - Mismatched task or condition rejected with `GATE_6_SOURCE_REFERENCES` or `GATE_1_CONDITION`.
+  - Failed evaluation (`evaluator_status != 'SUCCESS'`) blocks barrier finalization.
+- Expanded Feedback Integration Test Suite (`backend/tests/test_execution_feedback_integration.py`):
+  - Added 15 new audit tests (`test_21` to `test_35`), expanding suite to 35 tests (100% passing).
+- Documentation Deliverables:
+  - Authored `docs/58_PHASE_7_PREQUENTIAL_FEEDBACK_TIMING_AND_METRIC_INTEGRITY_AUDIT.md`.
+  - Authored `docs/59_PHASE_7_METRIC_SPECIFIC_ADMISSION_AND_BARRIER_AUDIT.md`.
+  - Updated `docs/57_PHASE_7_EXECUTION_FEEDBACK_INTEGRATION.md`.
+
+### Verified
+- Focused feedback integration test suite: 35 passed, 0 failed in 0.84s.
+- Full backend regression test suite: 473 passed, 0 failed in 4.33s.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+
+
+## [Unreleased] - 2026-11-06 - Phase 7.4.3: Bayesian Unobserved Token Prior Provenance Audit
+
+### Added
+- Phase 7.4.3 Audit Deliverable:
+  - Authored `docs/60_PHASE_7_BAYESIAN_UNOBSERVED_TOKEN_PRIOR_AUDIT.md`.
+  - Audited the origin, mathematical formulation, and operational role of `default_mean=1500.0` (`PRIOR_UNOBSERVED_TOKENS`) in `backend/routing/adaptive_selector.py`.
+  - Traced provenance to Phase 6.3 design (`docs/36_PHASE_6_GROUP_C_ADAPTIVE_SELECTOR_DESIGN.md` §6 line 276) and Phase 6.3B.2 implementation (`docs/46_PHASE_6_BAYESIAN_POSTERIOR_AND_PFCU_IMPLEMENTATION.md`).
+  - Confirmed that `default_mean=1500.0` operates strictly as an in-memory unobserved prior mean parameter during Thompson Sampling, never fabricating database records or modifying empirical distributions.
+  - Verified that all approved Phase 6 parameters ($CV_{\text{tokens}}=0.20$, $\sigma_{\text{floor}}=0.10$, Approach A plug-in Normal mean sampling, utility weights $w_Q=0.40, w_S=0.30, w_T=0.15, w_C=0.15$, normalizers $T_{\text{norm}}=45000, C_{\text{norm}}=2500$) remain completely intact and unchanged.
+
+### Verified
+- Focused selector and feedback tests: 3 passed, 0 failed.
+- Full backend regression test suite: 473 passed, 0 failed in 4.10s.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+
+
+## [Unreleased] - 2026-11-06 - Phase 7.5: End-to-End Dynamic Orchestration Validation & Integration Testing
+
+### Added
+- End-to-End Dynamic Orchestration Integration Test Suite (`backend/tests/test_phase_7_5_e2e_integration.py`):
+  - Implemented 23 comprehensive integration tests validating all 14 execution stages of the AETHER architecture.
+  - Verified Group A fixed baseline execution, Group B deterministic heuristic execution, and Group C history-informed adaptive selection.
+  - Validated variable-sized dynamic LangGraph topologies (2, 3, 4 agents), inter-agent handoff contracts, and canonical ordering constraints.
+  - Validated transient model timeout recovery with exponential backoff and retry exhaustion halting safely with `FAILED` status.
+  - Validated Gate 5 metric-specific decoupling, three-repetition completion barrier, repetition overflow quarantine, prequential $S_{k-1}$ isolation, and frozen $S_{40}$ held-out immutability.
+- Phase 7.5 Deliverable:
+  - Authored `docs/61_PHASE_7_5_END_TO_END_DYNAMIC_ORCHESTRATION_VALIDATION.md` detailing the 14-stage architecture, 23 integration scenarios, regression verification, reliability audit, and Phase 7 completion certification.
+
+### Verified
+- Dedicated 23-scenario integration test suite: 23 passed, 0 failed in 0.62s.
+- Full backend regression test suite: 496 passed, 0 failed in 4.41s across 18 test modules.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Phase 7 milestone determination: **PASS**. Phase 7 is officially complete.
+
+
+## [Unreleased] - 2026-11-06 - Phase 7.5.1: Final Acceptance and Working-Tree Integrity Audit
+
+### Added
+- Phase 7.5.1 Final Acceptance & Working-Tree Integrity Audit Deliverable:
+  - Authored `docs/62_PHASE_7_5_1_FINAL_ACCEPTANCE_AND_INTEGRITY_AUDIT.md`.
+  - Reconciled Git working-tree discrepancy: empirically verified that all 16 modified tracked files (+3756, -450 lines) and all untracked files from Phases 5, 6, and 7 are 100% preserved in the uncommitted working copy at HEAD `e99fbca`, with 0 staged files (`git diff --cached` clean).
+  - Audited all 23 scenarios in `backend/tests/test_phase_7_5_e2e_integration.py`, classifying tests 01–22 as component/subsystem integration tests and test 23 as a genuine end-to-end HTTP route-to-persistence test (`POST /api/tasks/execute`).
+  - Verified preservation of all Phase 7.4 historical feedback rules, Seven Mandatory Admission Gates, and the Exact Three-Repetition Completion Barrier.
+  - Reaffirmed that the 1,500-token prior parameter remains an in-memory prior for Thompson sampling rather than an empirical observation.
+  - Reaffirmed the research readiness boundary requiring outstanding human-expert review of benchmark tasks 014, 016, 017, 018, 019, 020, 034, 040, 048, 049, and 050 prior to Phase 10 empirical benchmark execution.
+
+### Verified
+- Working-tree state fully preserved; 0 accidental changes, 0 staged files.
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Final Milestone Determination: **PASS**. Phase 7 is formally closed and accepted.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8: Frontend Requirements Discovery and Architecture Specification
+
+### Added
+- Phase 8 Requirements Discovery & Target Architecture Deliverables:
+  - Authored `docs/62_FRONTEND_SYSTEM_REQUIREMENTS_AND_ARCHITECTURE.md`: comprehensively specifying the 10-page frontend information architecture, component hierarchy, user journeys, and scientific visualization requirements.
+  - Authored `docs/63_FRONTEND_BACKEND_API_AND_DATA_MAPPING.md`: providing complete backend API inventory, Pydantic request/response schema specifications, 11-entity database mapping, security boundaries, and identifying missing read-only REST query endpoints.
+  - Authored `docs/64_PHASE_8_FRONTEND_IMPLEMENTATION_ROADMAP.md`: delivering a 6-milestone implementation plan for Phase 8 along with technical gap analysis and risk mitigations.
+- Technical Findings:
+  - Audited repository: confirmed zero frontend code currently exists on disk.
+  - Audited backend: confirmed that while execution and evaluation via `POST /api/tasks/execute` is complete, read-only query APIs (`GET /api/tasks`, `/api/runs`, `/api/history`, `/api/metrics`) are missing and scheduled for Milestone 8.2.
+
+### Verified
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Phase 8 status remains `NOT STARTED` pending project-owner implementation authorization.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8: Frontend Handoff Technical Audit
+
+### Added
+- Phase 8 External Frontend Handoff Technical Audit:
+  - Authored `docs/65_PHASE_8_FRONTEND_HANDOFF_AUDIT.md`.
+  - Located and extracted `aether-frontend.zip` (104,188 bytes) to isolated staging location `D:\aether_frontend_staging\aether-frontend`.
+  - Audited all 10 application pages, design system tokens, Framer Motion animations, Recharts, and TanStack Query integration.
+  - Verified visual identity compliance: Bone (#E8E4DA), Slate Blue (#8FA3B8), Muted Brass (#C9A86A), and dark charcoal foundation.
+  - Verified research integrity: multi-channel group encoding, calibration vs held-out separation, and unmeasured token preservation.
+  - Executed technical compilation checks in staging: `npm install` (lockfile generated), `npm run typecheck` (0 errors), `npm run lint` (0 errors, 1 warning), and `npm run build` (production build succeeded in 4.18s).
+  - Identified 2 minor adapter discrepancies (D-01 in `aether.ts` and D-02 in `normalize.ts`) required to align with backend `TaskExecutionRequest` and `TaskExecutionResponse`.
+  - Determined audit outcome: **CONDITIONAL PASS** (ready for integration into main tree upon applying adapter corrections).
+
+### Verified
+- Staged changes: 0 files (`git diff --cached` clean).
+- Main repository uncommitted changes preserved.
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.1.1: Controlled Frontend Integration and API Corrections
+
+### Added
+- Integrated the complete frontend application package from staging into `frontend/`:
+  - 10 application pages: Dashboard, Task Catalog, Task Studio, Execution Monitor, Evaluation, Topology, History, Adaptive/Pareto, System/Health, and Reports.
+  - Full design system adhering strictly to the three-color palette (Bone `#E8E4DA`, Slate Blue `#8FA3B8`, Muted Brass `#C9A86A`) with dark charcoal foundation and frosted glass styling.
+  - Sourced data architecture with demo mode fallback (`VITE_USE_DEMO_DATA=true`).
+  - Configured `frontend/.env` pointing to `http://127.0.0.1:8000`, excluded from Git tracking.
+
+### Changed
+- Resolved mandatory API discrepancies identified in Phase 8 Handoff Audit:
+  - **D-01 (`src/services/aether.ts`):** Aligned `execute()` payload with FastAPI schema `TaskExecutionRequest`: sends `prompt`, `condition_id` (`GROUP_A`, `GROUP_B`, `GROUP_C`, `CUSTOM`), integer `complexity_level` (1–3), `task_key`, `evaluator_type: "AUTOMATED"`, `persist_to_db: true`, and `deterministic_constraints`.
+  - **D-02 (`src/services/normalize.ts`):** Aligned normalization with FastAPI schema `TaskExecutionResponse`: reads `agent_outputs`, `total_wall_clock_ms`, structured output, `condition_id`, and extracts `EvaluationSummary` into full `Evaluation` domain model (`task_success`, 4D rubric scores, `constraint_success`, `token_measurement_status`).
+  - **D-03 (`src/pages/TaskCatalogPage.tsx`):** Wrapped `rawTasks` and `domains` in dedicated `useMemo` hooks, eliminating the ESLint exhaustive-deps warning.
+
+### Verified
+- Technical verification completed with 100% pass rate:
+  - TypeScript typecheck (`npm run typecheck`): 0 errors.
+  - ESLint (`npm run lint`): 0 errors, 0 warnings.
+  - Vite production build (`npm run build`): Completed in 9.88s, 33 production chunks generated cleanly.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Milestone Determination: **PASS**.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.1.2: Backend Connectivity and Live Execution Verification
+
+### Verified
+- Restored dedicated PostgreSQL 17 cluster on port 5433 (`D:\AETHER\data\postgres`) with active connectivity to `aether_db` and `aether_test_db`. Host PostgreSQL service on port 5432 preserved untouched.
+- Restored FastAPI application on port 8000 via Uvicorn.
+- Verified foundational health endpoints:
+  - `GET /health`: HTTP 200 `{"status":"ok","environment":"development","version":"0.3.0"}`.
+  - `GET /health/database`: HTTP 200 `{"status":"healthy","connected":true,"database":"aether_db","port":5433,"version":"PostgreSQL 17.4...","error":null}`.
+- Verified frontend server connectivity: Vite server responsive on `http://127.0.0.1:5173/` (HTTP 200) and Node client successfully communication with backend.
+- Executed exactly one safe, non-benchmark execution test via `POST /api/tasks/execute` against local Ollama `qwen2.5:7b` across all 4 agents (Researcher → Analyst → Writer → Reviewer):
+  - Execution duration: 167.46s; total wall clock: 167,196ms.
+  - Total tokens: 2,324 across 4 agents; token measurement status: `COMPLETE`.
+  - Evaluator: `AUTOMATED`; constraint success: `True`.
+  - Zero modifications to benchmark tasks, cell aggregates, or historical experience records.
+- Verified frontend response normalizer (`normalizeExecution`) maps the real backend execution payload directly onto the domain model:
+  - Correctly extracts all 4 `AgentStep` records, 3 valid handoffs, wall-clock latency, tokens, deliverable, and evaluation diagnostics.
+  - Resiliently assigns ephemeral run identifiers for client-preview / non-persisted runs.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Milestone Determination: **PASS**.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.1.4: Operational Budget and Constraint Evaluation Correction
+
+### Changed
+- Decoupled operational resource budgets from Metric M-02 deliverable constraints:
+  - **Metric M-02 ($C_{\text{rules}}$):** Preserved strictly as a post-execution textual deliverable compliance score in `backend/evaluation/constraints.py`. Defined canonical `SUPPORTED_TEXTUAL_CONSTRAINT_KEYS` (15 supported textual keys).
+  - **Fail-Closed Constraint Evaluator:** Replaced permissive fallback (which previously marked unknown keys as `passed = True`) with strict fail-closed evaluation: unsupported or unrecognized rule keys evaluate to `rule_results[rule_key] = False` and populate diagnostic failure reasons.
+  - **Backend Schemas (`backend/schemas.py`):** Added optional `latency_budget_ms` and `token_budget` fields directly on `TaskExecutionRequest` and `TaskExecutionResponse`.
+  - **Task Routing Integration (`backend/routes/tasks.py`):** Propagated operational budgets into `TaskAnalyzer.analyze_task` across all 4 execution paths (Group B, Group C, fallback Group B, fallback Group C), enabling `HeuristicSelector` and `AdaptiveSelector` to perform resource-constrained pruning (`RULE-B-04`).
+  - **Frontend Client & UI (`frontend/src/`):** Updated `domain.ts` and `aether.ts` to submit operational budgets as top-level fields; updated Task Studio UI (`TaskStudioPage.tsx`) to clearly distinguish "Operational planning budgets" from deliverable formatting constraints.
+
+### Verified
+- Automated test verification:
+  - `backend/tests/test_operational_budgets_and_constraints.py`: 8/8 tests passed.
+  - `backend/tests/test_evaluation_unit.py`: 38/38 tests passed.
+  - `backend/tests/test_heuristic_selector.py`: 19/19 tests passed.
+  - `backend/tests/test_routing_registry_and_task_analyzer.py`: 18/18 tests passed.
+- Frontend static validation:
+  - `npm --prefix frontend run typecheck`: 0 errors.
+  - `npm --prefix frontend run lint`: 0 errors.
+  - `npm --prefix frontend run build`: 33 production chunks built in 4.91s.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Development database `aether_db`: Untouched (zero migrations executed).
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Milestone Determination: **PASS**.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.1.5: Development Database Migration Readiness Audit
+
+### Added
+- Created comprehensive migration readiness audit deliverable `docs/66_PHASE_8_1_5_DATABASE_MIGRATION_READINESS_AUDIT.md`.
+- Evaluated and documented complete backup and restoration procedures (`pg_dump` and `pg_restore`) targeting `D:\AETHER\data\backups\aether_db_pre_phase8_migration.dump`.
+- Mapped Phase 8.2 read-only API schema dependencies across all 12 proposed endpoints.
+
+### Changed
+- Resolved Alembic URL override defect in `backend/alembic/env.py`, ensuring `settings.DATABASE_URL` is assigned unconditionally for default development executions.
+
+### Verified
+- Verified database identity: PostgreSQL 17.4 on port 5433, `aether_db` active revision `bee8c24b9098` (9 tables, 27 total rows) vs `aether_test_db` head revision `c4d8f3b20004` (12 tables).
+- Verified pending migration safety: `c1a8f3b20001`, `c2b8f3b20002`, `c3c8f3b20003`, `c4d8f3b20004` are strictly additive, acquire 5s lock timeouts, and preserve existing rows intact.
+- Verified offline static SQL generation via `alembic upgrade bee8c24b9098:c4d8f3b20004 --sql`.
+- Verified available disk space: 288 GB free on Drive `D:\` (>50,000× required volume).
+- Database schemas & rows: Strictly untouched (zero migrations executed).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Final Determination: **READY FOR MIGRATION AUTHORIZATION**. Awaiting project owner approval.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.1.6: Pre-Migration Backup Creation and Verification
+
+### Added
+- Created pre-migration logical database backup `D:\AETHER\data\backups\aether_db_pre_phase8_migration.dump` (27,742 bytes, PostgreSQL 17 custom archive format, SHA-256 `FAC556B9A859D4AA2E337EDE5895370086E795BCD85637029439BE6F3A68D064`).
+- Authored deliverable `docs/67_PHASE_8_1_6_PRE_MIGRATION_BACKUP_VERIFICATION.md` detailing cryptographic checksums, table-of-contents audit, restore test results, and disaster recovery procedures.
+
+### Verified
+- Verified pre-backup target: `aether_db` on `127.0.0.1:5433` (PostgreSQL 17.4), user `aether_user`, baseline revision `bee8c24b9098`.
+- Verified archive structure: `pg_restore -l` successfully listed all 56 TOC entries covering all 9 application tables, data entries, primary keys, 15 secondary indexes, unique constraints, and foreign key constraints.
+- Verified end-to-end restorability: Created isolated temporary database `aether_restore_test_db`, restored the archive via `pg_restore`, verified 100% row count and schema parity across all 9 tables (5 tasks, 5 runs, 5 measurements, 8 agent execution records, 4 decision explanations, 3 conditions, 5 decisions, 0 historical records, revision `bee8c24b9098`), and cleanly dropped the temporary database.
+- Confirmed databases `aether_db` and `aether_test_db` were completely untouched (zero schema mutations, zero data changes).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Final Status: **BACKUP VERIFIED**.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.1.7: Authorized Development Database Schema Migration
+
+### Changed
+- Executed explicitly authorized migration `alembic upgrade head` on development database `aether_db` (PostgreSQL port 5433), advancing schema from `bee8c24b9098` to `c4d8f3b20004`:
+  - `c1a8f3b20001`: Added `rubric_relevance` (`FLOAT`, nullable) to `performance_measurements`.
+  - `c2b8f3b20002`: Created table `experiment_batches` (9 columns); added `batch_id` (`UUID`, nullable, FK `ON DELETE SET NULL`) to `experimental_runs`.
+  - `c3c8f3b20003`: Created table `evaluation_results` (24 columns) with `ON DELETE RESTRICT` FK to `experimental_runs.id`.
+  - `c4d8f3b20004`: Created table `task_evaluation_aggregates` (30 columns) with unique index on `(task_id, condition_id)`.
+- Authored migration execution and post-verification deliverable `docs/68_PHASE_8_1_7_DEVELOPMENT_DATABASE_SCHEMA_MIGRATION.md`.
+
+### Verified
+- Pre-migration verification: Confirmed `aether_db` identity, revision `bee8c24b9098`, backup integrity (SHA-256 `FAC556B9A859D4...`), and `aether_test_db` isolation (`c4d8f3b20004`).
+- Post-migration schema: Confirmed all 12 tables exist in `aether_db`; active revision is `c4d8f3b20004` (head). Verified column types, nullability, and foreign key rules (`ON DELETE SET NULL`, `ON DELETE RESTRICT`).
+- Existing data parity: 100% row count preservation across all 9 pre-existing tables (tasks: 5, runs: 5, measurements: 5, agent_execution_records: 8, decision_explanations: 4, experimental_conditions: 3, team_selection_decisions: 5, historical_records: 0).
+- Test database isolation: `aether_test_db` confirmed completely untouched at revision `c4d8f3b20004`.
+- Pre-migration backup: Artifact `aether_db_pre_phase8_migration.dump` confirmed preserved and intact.
+- Automated tests: 59 persistence/model/isolation tests and 46 unit tests passed with 100% success rate (105 total passed).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Frozen Documents 12–18 strictly untouched.
+- Scheduled manifest `metadata/scheduled_manifest_v1.0.json`: Strictly absent (`False`).
+- Final Determination: **PASS**. Phase 8.2 remains pending separate authorization.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.2: Backend Read APIs and Real Data Binding
+
+### Added
+- Implemented 15 strongly typed, strictly read-only REST API endpoints across 6 domain routers in FastAPI:
+  - Task Catalog: `GET /api/benchmark/catalog`, `GET /api/tasks`, `GET /api/tasks/{task_id}`.
+  - Execution History: `GET /api/runs`, `GET /api/runs/{run_id}`, `GET /api/runs/{run_id}/traces`, `GET /api/runs/{run_id}/evaluation`.
+  - Experiment Batches: `GET /api/batches`, `GET /api/batches/{batch_id}`.
+  - Dashboard Metrics: `GET /api/dashboard/summary`, `GET /api/metrics/dashboard` (canonical alias), `GET /api/metrics/conditions`.
+  - Adaptive & History: `GET /api/history/records`, `GET /api/history/overview`, `GET /api/adaptive/overview`.
+  - System Diagnostics: `GET /api/system/models` (Ollama tags inspection), `GET /api/system/logs`.
+- Authored Pydantic validation schemas in `backend/schemas.py` matching frontend domain contracts: `BenchmarkTaskResponse`, `BenchmarkCatalogResponse`, `ExecutionRunDetailResponse`, `DashboardSummaryResponse`, `HistoryOverviewResponse`, `AdaptiveOverviewResponse`, and `SystemModelResponse`.
+- Authored shared normalization helper module `backend/routes/common.py`.
+- Authored 14 automated unit and integration tests in `backend/tests/test_read_apis.py` validating task catalog filtering, run telemetry formatting, batch handling, dashboard KPIs, cold-start detection, model tags, and strict zero-state-mutation safety.
+- Authored comprehensive milestone report `docs/69_PHASE_8_2_BACKEND_READ_APIS_IMPLEMENTATION.md`.
+
+### Changed
+- Mounted all new routers in `backend/main.py`.
+- Updated `frontend/src/api/endpoints.ts` to configure `exists: true` for all 8 consumed read endpoints (`dashboardSummary`, `tasks`, `runs`, `run`, `adaptiveOverview`, `historyOverview`, `systemLogs`, `models`).
+- Updated `frontend/src/services/aether.ts` to route `runs()` and `run()` through defensive normalization (`normalizeExecution`).
+- Updated `backend/evaluation/constraints.py` to support legacy word count alias mapping (`word_count_min`, `word_count_max`).
+
+### Verified
+- Automated read API tests: 14 passed in 0.69s.
+- Full backend regression test suite: 520 passed in 5.42s across all test modules with 0 failures and 0 warnings.
+- Live HTTP server check: All 15 endpoints verified live on `http://127.0.0.1:8000` with 200 OK responses.
+- Frontend static verification: `npm run typecheck` passed (0 errors), `npm run lint` passed (0 errors), `npm run build` passed (production bundle built in 5.12s).
+- Read-only safety: Verified zero database entity mutations occurred during API calls.
+- Staged changes: 0 files (`git diff --cached` clean).
+- Protected assets: Documents 12–18 and `metadata/scheduled_manifest_v1.0.json` strictly untouched.
+- Final Determination: **PASS**. Phase 8.2 complete.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.3: Interactive Frontend Verification and End-to-End Navigation Audit
+
+### Added
+- Authored automated Chrome DevTools Protocol (CDP) audit tool in `scripts/frontend_audit.py` inspecting all 10 frontend pages, console streams, exceptions, and responsive viewports.
+- Captured 11 high-resolution audit screenshots stored in `docs/screenshots/` (`dashboard.png`, `task_catalog.png`, `task_studio.png`, `execution_monitor.png`, `topology.png`, `topology_completed_run.png`, `adaptive.png`, `history.png`, `evaluation.png`, `reports.png`, `reports_completed_run.png`, `system.png`, `dashboard_tablet.png`, `dashboard_mobile.png`).
+- Authored deliverable report `docs/70_PHASE_8_3_INTERACTIVE_FRONTEND_VERIFICATION.md`.
+
+### Changed
+- Resolved defect D-04: Updated `frontend/postcss.config.js` to explicitly resolve `tailwind.config.ts` path, eliminating runtime PostCSS error overlay.
+
+### Verified
+- Automated 10-page browser audit: 10/10 pages passed with 0 uncaught exceptions and 0 console errors.
+- Real API data binding verified: Live execution metrics (5 executions, 3 succeeded, 2 failed), task catalog (65 tasks), topology graph (4-agent handoff path), and system health (FastAPI, PostgreSQL 17 on 5433, Ollama `qwen2.5:7b`).
+- Responsive layout verification: Tested Desktop (1440×900), Tablet (768×1024), and Mobile (375×667) with zero horizontal overflow and clean layout reflow.
+- Design palette compliance: Verified Bone (`#e8e4da`), Slate Blue (`#8fa3b8`), Muted Brass (`#c9a86a`), and Ink 950 (`#07090d`).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Protected assets: Documents 12–18 and `metadata/scheduled_manifest_v1.0.json` strictly untouched.
+- Final Determination: **PASS**. Phase 8.3 complete.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.3.1: Task Studio End-to-End Workflow Verification
+
+### Added
+- Authored automated browser-to-backend CDP verification tool in `scripts/execute_browser_workflow.py`.
+- Captured 7 high-resolution workflow screenshots in `docs/screenshots/` (`workflow_task_studio_ready.png`, `workflow_trust_boundary_error.png`, `workflow_confirm_modal.png`, `workflow_executing_loading.png`, `workflow_execution_monitor.png`, `workflow_topology.png`, `workflow_reports.png`).
+- Authored deliverable report `docs/71_PHASE_8_3_1_TASK_STUDIO_END_TO_END_VERIFICATION.md`.
+
+### Verified
+- Form Validation: Description < 20 characters triggers inline field error and disables submit button.
+- Trust-Boundary & Condition Impersonation Protection: Attempting to submit ad-hoc tasks under controlled condition `GROUP_B` triggers backend HTTP 400 Bad Request and displays porcelain error alert banner.
+- Live End-to-End Execution: Completed live non-research verification execution under Condition `CUSTOM` (Run `9dc851ab-6cc0-4a42-b75f-982db081b756`) across all 4 sequential pipeline agents using Ollama (`qwen2.5:7b`), verifying loading state, wall-clock latency (146.7s), complete token accounting (1,989 tokens), and automatic routing.
+- Cross-View Data Synchronization: Verified identical run ID, agent sequence, latency, tokens, and deliverable text across Execution Monitor, Collaboration Topology, and Execution Reports.
+- Historical Calibration Provenance Audit: Verified that all 8 records in `aether_db.agent_execution_records` are early diagnostic test artifacts failing the Seven Mandatory Admission Gates. Confirmed `historical_performance_records` contains strictly 0 rows, and reconciled `/history` sample counts with `/adaptive` cold-start status (`eligibleEvidence: 0`).
+- Regression Test Suite: `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm run build` (built in 16.32s), and pytest (22 passed in 2.93s).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Final Determination: **PASS**. Phase 8.3.1 complete.
+
+
+## [Unreleased] - 2026-11-06 - Phase 8.4: Dynamic Orchestration and Live Visualization
+
+### Added
+- Created thread-safe execution progress registry in `backend/execution_registry.py` tracking progressive agent lifecycle events, active nodes, handoffs, and telemetry with monotonic 30-minute TTL cleanup.
+- Instrumented `DynamicWorkflow` in `backend/agents/dynamic_pipeline.py` with progress callbacks for `execution_start`, `agent_start`, `agent_complete`, `agent_failure`, `handoff`, `execution_complete`, and `execution_error`.
+- Created live Server-Sent Events (SSE) router in `backend/routes/events.py` (`GET /api/executions/{run_id}/events`, `GET /api/executions/{run_id}/status`, `POST /api/executions/{run_id}/events`) with automatic fallback to historical PostgreSQL runs.
+- Installed `sse-starlette` package for FastAPI event streaming.
+- Authored 8 unit and integration tests in `backend/tests/test_live_events.py`.
+- Added `LiveExecutionEvent` and `LiveExecutionState` interfaces in `frontend/src/types/domain.ts`.
+- Registered `executionEvents` and `executionStatus` in `frontend/src/api/endpoints.ts`.
+- Created `useLiveExecution` custom hook in `frontend/src/hooks/useLiveExecution.ts` with progressive event accumulation and auto-teardown.
+- Extended `useExecutionStore` in `frontend/src/store/executionStore.ts` with `liveRuns` state.
+- Enhanced `TopologyGraph` with `activeAgent` prop rendering animated pulsing brass halo ring (`#C9A86A`) and active edge flow animation.
+- Upgraded `ExecutionMonitorPage.tsx` and `TopologyPage.tsx` with live streaming indicator badge, real-time status banner, streaming event logs, and progressive telemetry counters.
+- Authored automated CDP browser verification script in `scripts/verify_live_visualization.py`.
+- Captured 4 verification screenshots in `docs/screenshots/` (`phase_8_4_execution_monitor_persisted.png`, `phase_8_4_topology_persisted.png`, `phase_8_4_live_streaming_active.png`, `phase_8_4_live_streaming_completed.png`).
+- Authored deliverable report `docs/72_PHASE_8_4_DYNAMIC_ORCHESTRATION_AND_LIVE_VISUALIZATION.md`.
+
+### Changed
+- Updated `backend/schemas.py` to include `selected_topology` and `collaboration_traces` in `TaskExecutionResponse`, and `attempts` in `AgentOutputSummary`.
+- Updated `backend/routes/tasks.py` to register active runs with `execution_registry` and bind progress callbacks to `DynamicWorkflow`.
+- Enhanced `frontend/src/services/normalize.ts` to parse real backend `collaboration_traces` and handoff records with fallback to step adjacency.
+
+### Verified
+- Unit Tests: 8/8 tests passed in `backend/tests/test_live_events.py` (0.17s).
+- Pytest Regression: 30/30 tests passed across `test_live_events.py`, `test_read_apis.py`, and `test_operational_budgets_and_constraints.py` (0.85s).
+- Frontend Static Verification: `npm run typecheck` passed (0 errors), `npm run lint` passed (0 errors, 0 warnings), `npm run build` passed (built in 4.95s).
+- Chrome CDP Browser Verification: 4/4 steps passed with 4 screenshots captured (persisted monitor, persisted topology, live streaming active with pulsing halo, live streaming completed).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Non-negotiable research constraints: strictly preserved.
+- Final Determination: **PASS**. Phase 8.4 complete.
+
+
+## [Unreleased] - 2026-11-16 - Phase 8.4.1: Final Answer Delivery and Frontend Rendering Fix
+
+### Added
+- Prominent **# Final Answer** card to `ExecutionMonitorPage.tsx` with `Reviewed & Verified` status badge and copy-to-clipboard action with 2-second user feedback.
+- Markdown rendering support in the Execution Monitor via `MarkdownView`, preserving headings, code fences, blockquotes, lists, and inline styles.
+- State handling in Execution Monitor for active generation ("Generating Final Answer..."), completed output, failure notices, and missing deliverable diagnostics.
+- `test_final_answer_delivery.py` covering schema alignment, run detail delivery, SSE terminal payload, and fail-closed safety for missing or failed agent outputs.
+- Deliverable report `docs/73_FINAL_ANSWER_DELIVERY_AND_FRONTEND_RENDERING.md`.
+
+### Changed
+- Aligned backend response models in `backend/schemas.py`: added `final_answer` and `deliverable` to `TaskExecutionResponse`; added `final_answer`, `final_output`, and `finalAnswer` to `ExecutionRunDetailResponse`.
+- Updated `backend/routes/tasks.py` and `backend/routes/common.py` to ensure symmetric delivery of final answers across execution and detail endpoints.
+- Updated `backend/execution_registry.py` and `backend/routes/events.py` to include `final_output`, `final_answer`, and `deliverable` in `execution_complete` events and status snapshots.
+- Enhanced `frontend/src/types/domain.ts` and `frontend/src/services/normalize.ts` to normalize `finalAnswer` and `deliverable` across all client consumers.
+- Enhanced `frontend/src/hooks/useLiveExecution.ts` to capture the final answer on SSE stream completion and store in Zustand.
+
+### Verified
+- `pytest backend/tests/test_final_answer_delivery.py`: PASS (5/5 passed in 0.17s).
+- `pytest backend/tests/test_read_apis.py backend/tests/test_live_events.py`: PASS (22/22 passed in 0.93s).
+- `pytest backend/tests/test_dynamic_orchestration.py`: PASS (131/131 passed in 74.55s).
+- `npm --prefix frontend run typecheck`: PASS (0 TypeScript errors).
+- `npm --prefix frontend run build`: PASS (built in 6.36s).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Research constraints: strictly preserved.
+
+
+## [Unreleased] - 2026-11-20 - Phase 8.4.1: Browser Automation Recovery and Final Acceptance Audit
+
+### Added
+- Browser automation recovery scripts (`scripts/verify_phase_8_4_1_acceptance.py` and `scripts/complete_phase_8_4_1_audit.py`) using controlled Chrome CDP instrumentation.
+- Captured 7 audit verification screenshots in `docs/screenshots/` (`phase_8_4_1_01_task_studio_ready.png` through `phase_8_4_1_07_mobile_final_answer.png`).
+- Phase 8.4.1 Final Acceptance Audit Report `docs/74_PHASE_8_4_1_BROWSER_AUTOMATION_RECOVERY_AND_FINAL_ACCEPTANCE_REPORT.md`.
+
+### Changed
+- Hardened `ExecutionMonitorPage.tsx` with `isTerminalRun` priority logic, preventing in-flight SSE hook reconnection states from masking verified completed database runs on reload.
+- Corrected CDP automation target to `http://localhost:5173` resolving Node 18+ IPv6 `::1` Vite origin binding.
+- Implemented robust two-step modal submission handling for Task Studio browser automation.
+
+### Verified
+- Real CUSTOM Execution: 4-agent LangGraph pipeline executed to completion on local Ollama `qwen2.5:7b` for Run `08a4ee42-1475-4349-954b-dc2d15023145` (322.1s, 2,908 tokens).
+- Browser Final Answer Display: Verified `# Final Answer` section rendered prominently with `Reviewed & Verified` badge and 1,326-character technical synthesis.
+- SSE Terminal Delivery: Captured `execution_complete` event payload containing `final_output`, `final_answer`, and `deliverable`.
+- Browser Refresh Persistence: Reloaded execution page and verified identical 1,326-character answer retrieved from `GET /api/runs/{run_id}` (100% text match).
+- Reports Page Consistency: Verified identical deliverable text on `/reports/:runId`.
+- Interactive Copy Action: Verified "Copy answer" button transitioned to "Copied to clipboard".
+- Mobile Viewport: Verified responsive rendering at 375×812 without horizontal overflow (`scrollWidth == clientWidth == 375px`).
+- Staged changes: 0 files (`git diff --cached` clean).
+- Final Acceptance Decision: **PASS**.
+
+## [8.4.1.3] - 2026-11-20
+
+### Added
+- Asynchronous task acceptance endpoint support (`async_mode: bool = True`) on `POST /api/tasks/execute` returning authoritative `run_id` in $< 50\text{ ms}$.
+- Unit test suite `backend/tests/test_execution_recovery_lifecycle.py` verifying request validation, Rule B1 enforcement, async acceptance, active run retrieval before DB persistence, alias population, error logging, and unknown run 404 handling (7 passed).
+- Document 75: `docs/75_PHASE_8_4_1_3_EXECUTION_FAILURE_ROOT_CAUSE_AND_RECOVERY.md`.
+
+### Changed
+- Refactored `TaskStudioPage.tsx` to `await execute.mutateAsync()`, completely eliminating fire-and-forget navigation on rejected executions and displaying the exact backend validation error.
+- Enforced condition restrictions in Task Studio: ad-hoc custom prompts and demo catalog tasks strictly execute under condition `CUSTOM`; controlled groups A, B, and C are restricted to registered benchmark catalog tasks.
+- Corrected active run log serialization bug in `backend/routes/runs.py` by mapping `at=e.timestamp` on `LogEntrySchema`.
+- Enhanced `backend/routes/runs.py` to populate `deliverable`, `final_answer`, `finalAnswer`, and `final_output` on active in-memory progress snapshots.
+- Updated `ExecutionMonitorPage.tsx` to render `<ErrorState>` with a return action when an unknown run ID (404) is requested.
+
+### Verified
+- Automated Tests: 7/7 execution recovery lifecycle unit tests passed, 4/4 live events registry unit tests passed.
+- Frontend Build: TypeScript static typecheck (0 errors), ESLint (0 errors, 0 warnings), Vite bundle build (built cleanly in 5.04s).
+- Integrity: Staged changes: 0 files (`git diff --cached` clean); zero benchmark data or calibration priors mutated.
+- Final Determination: **PASS**.
+
+
+
+
+
+

@@ -8,8 +8,27 @@ Operates as a pure function with zero database or network dependencies.
 import ast
 import json
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 from pydantic import BaseModel, Field
+
+# Approved M-02 textual deliverable constraint keys
+SUPPORTED_TEXTUAL_CONSTRAINT_KEYS: Set[str] = {
+    "max_words",
+    "min_words",
+    "max_sentences",
+    "min_sentences",
+    "forbidden_terms",
+    "forbidden_keywords",
+    "required_sections",
+    "required_keywords",
+    "required_terms",
+    "valid_json",
+    "require_json",
+    "valid_python",
+    "python_ast",
+    "require_python",
+    "regex_patterns",
+}
 
 
 class ConstraintEvaluationResult(BaseModel):
@@ -120,7 +139,7 @@ def evaluate_deterministic_constraints(
 
     for rule_key, rule_val in constraints.items():
         # 1. max_words
-        if rule_key == "max_words":
+        if rule_key in ("max_words", "word_count_max"):
             actual_words = _count_words(text)
             passed = actual_words <= rule_val
             rule_results[rule_key] = passed
@@ -131,7 +150,7 @@ def evaluate_deterministic_constraints(
                 )
 
         # 2. min_words
-        elif rule_key == "min_words":
+        elif rule_key in ("min_words", "word_count_min"):
             actual_words = _count_words(text)
             passed = actual_words >= rule_val
             rule_results[rule_key] = passed
@@ -229,15 +248,16 @@ def evaluate_deterministic_constraints(
                     f"Output failed regex patterns: {', '.join(failed_patterns)}"
                 )
 
-        # Generic fallback for unknown boolean flags
+        # Unsupported or unrecognized constraint rule
         else:
-            # Treat truthy value as satisfied if present in text
-            if isinstance(rule_val, bool):
-                rule_results[rule_key] = rule_val
-                details[rule_key] = {"boolean_flag": rule_val}
-            else:
-                rule_results[rule_key] = True
-                details[rule_key] = {"unrecognized_rule_passed": True}
+            rule_results[rule_key] = False
+            details[rule_key] = {
+                "supported": False,
+                "error": f"Unsupported or unrecognized textual constraint rule '{rule_key}'",
+            }
+            diagnostic_reasons.append(
+                f"Unsupported constraint rule '{rule_key}': rule is not recognized by M-02 textual evaluator"
+            )
 
     total = len(rule_results)
     passed_count = sum(1 for p in rule_results.values() if p)

@@ -24,6 +24,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    CheckConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
@@ -54,6 +55,7 @@ class Task(Base):
     # Relationships
     runs = relationship("ExperimentalRun", back_populates="task", cascade="all, delete-orphan")
     decisions = relationship("TeamSelectionDecision", back_populates="task")
+    aggregates = relationship("TaskEvaluationAggregate", back_populates="task", cascade="all, delete-orphan")
 
 
 class ExperimentalCondition(Base):
@@ -71,6 +73,31 @@ class ExperimentalCondition(Base):
     # Relationships
     runs = relationship("ExperimentalRun", back_populates="condition")
     decisions = relationship("TeamSelectionDecision", back_populates="condition")
+    aggregates = relationship("TaskEvaluationAggregate", back_populates="condition")
+
+
+class ExperimentBatch(Base):
+    """Authoritative experimental batch entity (Phase 5)."""
+
+    __tablename__ = "experiment_batches"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(128), nullable=False)
+    description = Column(Text, nullable=True)
+    status = Column(String(32), nullable=False, default="OPEN")  # OPEN, FINALIZING, FINALIZED
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    finalization_started_at = Column(DateTime(timezone=True), nullable=True)
+    finalized_at = Column(DateTime(timezone=True), nullable=True)
+    finalized_by = Column(String(128), nullable=True)
+    audit_metadata = Column(JSONB, nullable=True)
+
+    # Relationships
+    runs = relationship("ExperimentalRun", back_populates="batch")
+
+    __table_args__ = (
+        CheckConstraint("status IN ('OPEN', 'FINALIZING', 'FINALIZED')", name="ck_batch_status"),
+        Index("ix_experiment_batches_status", "status"),
+    )
 
 
 class ExperimentalRun(Base):
@@ -81,6 +108,7 @@ class ExperimentalRun(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
     condition_id = Column(String(32), ForeignKey("experimental_conditions.id"), nullable=False, index=True)
+    batch_id = Column(UUID(as_uuid=True), ForeignKey("experiment_batches.id", ondelete="SET NULL"), nullable=True, index=True)
     run_number = Column(Integer, nullable=False)  # 1, 2, or 3
     status = Column(String(32), nullable=False, default="PENDING", index=True)  # PENDING, RUNNING, COMPLETED, FAILED
     
@@ -101,9 +129,11 @@ class ExperimentalRun(Base):
     # Relationships
     task = relationship("Task", back_populates="runs")
     condition = relationship("ExperimentalCondition", back_populates="runs")
+    batch = relationship("ExperimentBatch", back_populates="runs")
     agent_executions = relationship("AgentExecutionRecord", back_populates="run", cascade="all, delete-orphan")
     performance_measurement = relationship("PerformanceMeasurement", back_populates="run", uselist=False, cascade="all, delete-orphan")
     decision = relationship("TeamSelectionDecision", back_populates="run", uselist=False, cascade="all, delete-orphan")
+    evaluations = relationship("EvaluationResult", back_populates="run", passive_deletes=True)
 
     __table_args__ = (
         Index("ix_runs_task_condition_runnum", "task_id", "condition_id", "run_number", unique=True),
@@ -157,6 +187,7 @@ class PerformanceMeasurement(Base):
     rubric_correctness = Column(Float, nullable=True)
     rubric_completeness = Column(Float, nullable=True)
     rubric_coherence = Column(Float, nullable=True)
+    rubric_relevance = Column(Float, nullable=True)
     evaluated_by = Column(String(64), nullable=True)  # AUTOMATED_DETERMINISTIC, HUMAN_AUDITOR
     
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -240,4 +271,105 @@ class HistoricalPerformanceRecord(Base):
 
     __table_args__ = (
         Index("ix_hist_cat_comp_topo_proto", "task_category", "complexity_level", "topology_signature", "protocol_origin", unique=True),
+    )
+
+
+class EvaluationResult(Base):
+    """Immutable offline evaluation result record across all evaluator types (Phase 5)."""
+
+    __tablename__ = "evaluation_results"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_id = Column(UUID(as_uuid=True), ForeignKey("experimental_runs.id", ondelete="RESTRICT"), nullable=False, index=True)
+    evaluator_type = Column(String(32), nullable=False)  # AUTOMATED, HUMAN, ADJUDICATED
+    evaluation_sequence = Column(Integer, nullable=False)  # 1, 2, 3...
+    rubric_version = Column(String(32), nullable=False, default="v1.0")
+    model_name = Column(String(64), nullable=True)
+    model_prompt_version = Column(String(32), nullable=True)
+    evaluator_id = Column(String(128), nullable=True)
+    evaluation_timestamp = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    # Rubric Dimensions (M-04)
+    rubric_correctness = Column(Float, nullable=True)
+    rubric_completeness = Column(Float, nullable=True)
+    rubric_coherence = Column(Float, nullable=True)
+    rubric_relevance = Column(Float, nullable=True)
+    rubric_quality_score = Column(Float, nullable=True)
+
+    # Deterministic Constraints (M-02)
+    constraint_success = Column(Boolean, nullable=True)
+    constraint_score = Column(Float, nullable=True)
+    constraint_details = Column(JSONB, nullable=True)
+
+    # Operational Success & Synthesis (M-01, M-03)
+    pipeline_completion = Column(Boolean, nullable=False, default=True)
+    task_success = Column(Boolean, nullable=True)  # True, False, or NULL if indeterminate
+    task_success_reason = Column(String(128), nullable=True)
+    telemetry_snapshot = Column(JSONB, nullable=True)
+
+    status = Column(String(32), nullable=False, default="SUCCESS")  # SUCCESS, INCOMPLETE, FAILED
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    # Relationships
+    run = relationship("ExperimentalRun", back_populates="evaluations")
+
+    __table_args__ = (
+        CheckConstraint("evaluator_type IN ('AUTOMATED', 'HUMAN', 'ADJUDICATED')", name="ck_eval_type"),
+        CheckConstraint("status IN ('SUCCESS', 'INCOMPLETE', 'FAILED')", name="ck_eval_status"),
+        CheckConstraint("evaluation_sequence >= 1", name="ck_eval_sequence_positive"),
+        Index("ix_eval_results_run_type_seq", "run_id", "evaluator_type", "evaluation_sequence", unique=True),
+        Index("ix_eval_results_run_type_status", "run_id", "evaluator_type", "status"),
+    )
+
+
+class TaskEvaluationAggregate(Base):
+    """Incrementally updated task-condition cell aggregate record (N=60 x 3 = 180 cells)."""
+
+    __tablename__ = "task_evaluation_aggregates"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    condition_id = Column(String(32), ForeignKey("experimental_conditions.id"), nullable=False, index=True)
+
+    # Repetition & 5-State Accounting Counts
+    scheduled_repetitions = Column(Integer, nullable=False, default=3)
+    observed_repetitions = Column(Integer, nullable=False, default=0)
+    completed_repetitions = Column(Integer, nullable=False, default=0)
+    failed_count = Column(Integer, nullable=False, default=0)
+    timed_out_count = Column(Integer, nullable=False, default=0)
+    in_progress_count = Column(Integer, nullable=False, default=0)
+    batch_finalized = Column(Boolean, nullable=False, default=False)
+    operational_completion_rate = Column(Float, nullable=True)
+    successful_evaluations_count = Column(Integer, nullable=False, default=0)  # N_successful
+    failed_evaluations_count = Column(Integer, nullable=False, default=0)      # N_failed
+    indeterminate_evaluations_count = Column(Integer, nullable=False, default=0)  # N_indeterminate
+    unobserved_runs_count = Column(Integer, nullable=False, default=0)         # N_unobserved
+    abandoned_runs_count = Column(Integer, nullable=False, default=0)          # N_abandoned
+    evaluable_runs_count = Column(Integer, nullable=False, default=0)          # N_evaluable
+
+    # Statistical Summary Metrics
+    task_success_rate = Column(Float, nullable=True)  # TSR [0.0, 100.0] or NULL
+    evaluation_coverage = Column(Float, nullable=True)  # Coverage [0.0, 100.0] or NULL
+    mean_quality = Column(Float, nullable=True)
+    std_quality = Column(Float, nullable=True)
+    mean_latency_ms = Column(Float, nullable=True)
+    std_latency_ms = Column(Float, nullable=True)
+    mean_total_tokens = Column(Float, nullable=True)
+    std_total_tokens = Column(Float, nullable=True)
+    efficiency_index_j_eff = Column(Float, nullable=True)  # Capped at 10.0
+
+    # Operational & Pareto Eligibility Status
+    aggregation_status = Column(String(32), nullable=False, default="UNAVAILABLE")  # COMPLETE, PARTIAL, UNAVAILABLE
+    pareto_eligible = Column(Boolean, nullable=False, default=False)
+    telemetry_completeness = Column(JSONB, nullable=True)
+    last_calculated_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    # Relationships
+    task = relationship("Task", back_populates="aggregates")
+    condition = relationship("ExperimentalCondition", back_populates="aggregates")
+
+    __table_args__ = (
+        CheckConstraint("aggregation_status IN ('COMPLETE', 'PARTIAL', 'UNAVAILABLE')", name="ck_aggregation_status"),
+        Index("ix_task_eval_aggregates_task_cond", "task_id", "condition_id", unique=True),
     )

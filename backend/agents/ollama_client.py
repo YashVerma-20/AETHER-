@@ -24,11 +24,11 @@ class OllamaClient:
         self,
         base_url: Optional[str] = None,
         model_id: Optional[str] = None,
-        timeout: float = 90.0,
+        timeout: Optional[float] = None,
     ):
         self.base_url = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
         self.model_id = model_id or settings.OLLAMA_MODEL
-        self.timeout = timeout
+        self.timeout = timeout if timeout is not None else getattr(settings, "OLLAMA_TIMEOUT", 180.0)
 
     def generate(
         self,
@@ -68,7 +68,14 @@ class OllamaClient:
         try:
             with httpx.Client(timeout=self.timeout) as client:
                 res = client.post(url, json=payload)
-                res.raise_for_status()
+                if res.is_error:
+                    error_detail = res.text
+                    try:
+                        err_json = res.json()
+                        error_detail = err_json.get("error", res.text)
+                    except Exception:
+                        pass
+                    raise RuntimeError(f"Ollama server error ({res.status_code}): {error_detail}")
                 data = res.json()
         except httpx.ConnectError as exc:
             logger.error("Failed to connect to Ollama service at %s: %s", self.base_url, exc)

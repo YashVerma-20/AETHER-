@@ -38,8 +38,14 @@ logger = logging.getLogger(__name__)
 
 
 def safe_json_parse(text: str, schema_cls: Any) -> tuple[Dict[str, Any], Optional[str]]:
-    """Safely parse JSON response into Pydantic schema, handling Markdown blocks or malformed syntax."""
-    clean_text = text.strip()
+    """Safely parse JSON response into Pydantic schema, handling Markdown blocks or malformed syntax.
+
+    Returns:
+        tuple[Dict[str, Any], Optional[str]]:
+            - Valid output: dict containing schema fields, is_valid=True, parse_error=None, raw_fallback=None; error=None.
+            - Malformed output: dict containing default schema fields, is_valid=False, parse_error=err_msg, raw_fallback=clean_text; error=err_msg.
+    """
+    clean_text = text.strip() if text else ""
     if clean_text.startswith("```json"):
         clean_text = clean_text[7:]
     elif clean_text.startswith("```"):
@@ -48,17 +54,35 @@ def safe_json_parse(text: str, schema_cls: Any) -> tuple[Dict[str, Any], Optiona
         clean_text = clean_text[:-3]
     clean_text = clean_text.strip()
 
+    if not clean_text:
+        err_msg = "Empty agent response text"
+        logger.warning("Empty output for %s", schema_cls.__name__)
+        fallback = schema_cls(is_valid=False, parse_error=err_msg, raw_fallback="")
+        dumped = fallback.model_dump()
+        dumped["is_valid"] = False
+        dumped["parse_error"] = err_msg
+        dumped["raw_fallback"] = ""
+        return dumped, err_msg
+
     try:
         data = json.loads(clean_text)
+        if not isinstance(data, dict):
+            raise ValueError(f"Expected JSON object (dict), received {type(data).__name__}")
         validated = schema_cls.model_validate(data)
-        return validated.model_dump(), None
+        dumped = validated.model_dump()
+        dumped["is_valid"] = True
+        dumped["parse_error"] = None
+        dumped["raw_fallback"] = None
+        return dumped, None
     except Exception as exc:
-        logger.warning("Failed to parse output as %s: %s (Raw: %s)", schema_cls.__name__, exc, text[:150])
-        # Return fallback default instance with raw text preserved
-        fallback = schema_cls()
+        err_msg = str(exc)
+        logger.warning("Failed to parse output as %s: %s (Raw: %s)", schema_cls.__name__, err_msg, clean_text[:150])
+        fallback = schema_cls(is_valid=False, parse_error=err_msg, raw_fallback=clean_text)
         dumped = fallback.model_dump()
+        dumped["is_valid"] = False
+        dumped["parse_error"] = err_msg
         dumped["raw_fallback"] = clean_text
-        return dumped, str(exc)
+        return dumped, err_msg
 
 
 class BaselineWorkflow:
@@ -293,6 +317,10 @@ Writer Generated Deliverable:
         task_category: str = "GENERAL",
         complexity_level: int = 1,
         deterministic_constraints: Optional[Dict[str, Any]] = None,
+        task_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        condition_id: Optional[str] = None,
+        **kwargs: Any,
     ) -> PipelineState:
         """Execute the fixed baseline workflow from START to END."""
         initial_state: PipelineState = {
